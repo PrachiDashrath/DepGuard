@@ -1,0 +1,7 @@
+node_modules/
+.depguard/
+.env
+.env.*
+!.env.example
+agent/.env
+depguard.zip

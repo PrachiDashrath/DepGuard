@@ -1,0 +1,29 @@
+{
+  "name": "depguard",
+  "version": "0.1.0",
+  "description": "DepGuard — pre-install intelligence for npm: is it safe, is it real, and is it the RIGHT package for what you asked for?",
+  "bin": {
+    "depguard": "bin/depguard.js"
+  },
+  "main": "src/checks.js",
+  "scripts": {
+    "test": "node --test test/checks.test.js",
+    "start": "node bin/depguard.js",
+    "check:demo": "node bin/depguard.js check express"
+  },
+  "keywords": [
+    "supply-chain",
+    "security",
+    "npm",
+    "typosquatting",
+    "slopsquatting",
+    "pre-install"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+   
+  }
+}
