@@ -21,10 +21,12 @@ the process environment take precedence. `DEPGUARD_ENV_FILE` can point to a
 different env file. The loader supports basic `KEY=VALUE`, single/double quotes,
 and comments; it does not expand variables. `.env` files are ignored by git.
 By default the service listens on `0.0.0.0:8787`; use `DEPGUARD_ANALYZER_HOST`
-and `DEPGUARD_ANALYZER_PORT` to change that. Gemini calls wait up to 18 seconds
-by default before returning a local explanation; set `GEMINI_TIMEOUT_SECONDS`
-to adjust this limit. The DepGuard client waits up to 25 seconds for the
-analyzer response.
+and `DEPGUARD_ANALYZER_PORT` to change that. Gemini calls use a 45-second
+timeout by default before returning a local explanation; set
+`GEMINI_TIMEOUT_SECONDS` to adjust this limit. The request is bounded to
+12,000 characters of evidence and asks Gemini for a short response, with a
+4,096-token ceiling to avoid truncating its JSON output. The
+DepGuard client waits up to 55 seconds for the analyzer response.
 
 ## Deploy on Render
 
@@ -41,7 +43,7 @@ and configures `DEPGUARD_ENV_FILE=/etc/secrets/depguard.env`. To deploy:
    GEMINI_API_KEY=your-real-gemini-key
    DEPGUARD_ANALYZER_TOKEN=use-a-long-random-secret
    GEMINI_MODEL=gemini-3.6-flash
-   GEMINI_TIMEOUT_SECONDS=18
+   GEMINI_TIMEOUT_SECONDS=45
    ```
 
    Gemini is optional; the analyzer token should be set. Save and redeploy.

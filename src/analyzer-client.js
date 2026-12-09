@@ -32,7 +32,7 @@ async function askAnalyzer(payload){
     const headers={"content-type":"application/json"};
     if(process.env.DEPGUARD_ANALYZER_TOKEN) headers.authorization=`Bearer ${process.env.DEPGUARD_ANALYZER_TOKEN}`;
     const res=await fetch(`${base.replace(/\/$/,"")}/analyze`,
-      {method:"POST",headers,body:JSON.stringify(payload),signal:AbortSignal.timeout(25000)});
+      {method:"POST",headers,body:JSON.stringify(payload),signal:AbortSignal.timeout(55000)});
     if(!res.ok){
       console.warn(`DepGuard Analyzer returned HTTP ${res.status}; using local assessment.`);
       return null;

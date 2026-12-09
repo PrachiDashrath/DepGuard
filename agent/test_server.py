@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -92,6 +93,76 @@ class AnalyzerServerTests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(open_url.call_args.kwargs["timeout"], 18)
         self.assertIn("timed out after 18 seconds", logs.output[0])
+
+    def test_gemini_request_bounds_evidence_and_generated_tokens(self):
+        response_body = {
+            "candidates": [{
+                "content": {
+                    "parts": [
+                        {"text": "internal thought", "thought": True},
+                        {
+                            "text": '{"explanation":"Review this package.","riskSummary":"Review recommended.",'
+                                    '"recommendations":["Review findings."]}'
+                        },
+                    ]
+                }
+            }]
+        }
+        response = Mock()
+        response.read.return_value = json.dumps(response_body).encode("utf-8")
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        payload = {
+            **self.payload,
+            "metadata": {"description": "x" * 20000},
+        }
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(server, "urlopen", return_value=response) as open_url:
+                result = server.gemini_analysis(payload)
+
+        request_body = json.loads(open_url.call_args.args[0].data.decode("utf-8"))
+        prompt = request_body["contents"][0]["parts"][0]["text"]
+        evidence = prompt.split("Assessment evidence:\n", 1)[1]
+        self.assertEqual(result["explanation"], "Review this package.")
+        self.assertEqual(request_body["generationConfig"]["maxOutputTokens"], 4096)
+        self.assertLessEqual(len(evidence), 12000)
+        self.assertIn('"assessment"', evidence)
+
+    def test_gemini_empty_generated_text_falls_back_with_finish_reason(self):
+        response_body = {
+            "candidates": [{
+                "content": {"parts": [{"text": ""}]},
+                "finishReason": "MAX_TOKENS",
+            }]
+        }
+        response = Mock()
+        response.read.return_value = json.dumps(response_body).encode("utf-8")
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(server, "urlopen", return_value=response):
+                with self.assertLogs("depguard-analyzer", level="WARNING") as logs:
+                    result = server.gemini_analysis(self.payload)
+
+        self.assertIsNone(result)
+        self.assertIn("no generated text", logs.output[0])
+        self.assertIn("MAX_TOKENS", logs.output[0])
+
+    def test_gemini_empty_api_response_falls_back_with_diagnostic(self):
+        response = Mock()
+        response.read.return_value = b""
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}):
+            with patch.object(server, "urlopen", return_value=response):
+                with self.assertLogs("depguard-analyzer", level="WARNING") as logs:
+                    result = server.gemini_analysis(self.payload)
+
+        self.assertIsNone(result)
+        self.assertIn("empty API response", logs.output[0])
 
 
 if __name__ == "__main__":
