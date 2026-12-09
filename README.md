@@ -14,6 +14,12 @@ verdict *before* any package code can run on your machine.
 
 Zero dependencies. Node >= 18. Package code is **never executed** by DepGuard.
 
+## Demo
+
+<video src="demo/Depguard%20prototype.mp4" controls width="100%"></video>
+
+[Open the demo video](demo/Depguard%20prototype.mp4)
+
 ## Install / run
 
 ```bash
