@@ -16,7 +16,10 @@ Zero dependencies. Node >= 18. Package code is **never executed** by DepGuard.
 
 ## Demo
 
-<video src="https://raw.githubusercontent.com/darshanC07/DepGuard/main/demo/Depguard%20prototype.mp4" controls width="100%"></video>
+
+
+https://github.com/user-attachments/assets/5ed37c93-4315-4d70-93aa-f871cc788cb1
+
 
 [Open the demo video](demo/Depguard%20prototype.mp4)
 
