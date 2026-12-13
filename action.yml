@@ -1,0 +1,29 @@
+name: DepGuard
+description: Pre-install npm supply-chain gate — fail the build on BLOCK-verdict dependencies.
+author: Team Visionary
+inputs:
+  path:
+    description: Folder containing package.json (and package-lock.json)
+    required: false
+    default: "."
+  fail-on:
+    description: "Verdict that fails the job: block (default) or warn"
+    required: false
+    default: "block"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+    - name: DepGuard scan
+      shell: bash
+      run: |
+        set +e
+        node "${{ github.action_path }}/bin/depguard.js" scan --file "${{ inputs.path }}/package.json"
+        code=$?
+        if [ "${{ inputs.fail-on }}" = "warn" ]; then
+          [ $code -eq 0 ] && exit 0 || exit 1
+        else
+          [ $code -eq 1 ] && exit 1 || exit 0
+        fi

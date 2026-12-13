@@ -4,3 +4,6 @@ node_modules/
 .env.*
 !.env.example
 depguard.zip
+*.log
+report.html
+sbom.json

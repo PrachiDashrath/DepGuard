@@ -4,6 +4,7 @@ const POPULAR=require("./popular");
 const {closest}=require("./levenshtein");
 const {intentScore,suggestForIntent}=require("./intent");
 const {deepScan}=require("./deep");
+const {diffVersions,previousVersion}=require("./version-diff");
 
 const DANGER_SCRIPT=/curl|wget|\.ssh|\.aws|id_rsa|process\.env|eval\(|base64|nc\s|\/dev\/tcp|powershell|certutil/i;
 
@@ -28,10 +29,15 @@ async function checkPackage(rawName, opts={}){
   const modified=meta.time?.[version]?new Date(meta.time[version]):null;
   const versionAgeDays=modified?(Date.now()-modified)/86400000:null;
 
-  // 2. Typosquatting — very close to a popular name, but not that name
+  // 2. Typosquatting — very close to a popular name, but not that name.
+  // Short established names collide by chance (qs vs ws, both since ~2011):
+  // a real typosquat is new and little-used, so an old, widely-downloaded
+  // package is not flagged on name similarity alone.
+  const downloadsEarly=await getDownloads(name);
+  const established=ageDays!==null&&ageDays>365&&downloadsEarly!==null&&downloadsEarly>1000000;
   const near=closest(name,POPULAR,3);
-  const typo=POPULAR.includes(name)?null:near.find(x=>x.distance>0&&x.distance<=2);
-  if(typo && !POPULAR.includes(name)){
+  const typo=(POPULAR.includes(name)||established)?null:near.find(x=>x.distance>0&&x.distance<=2);
+  if(typo){
     const severe=typo.distance===1;
     add(severe?"block":"warn","TYPOSQUAT",severe?50:30,
       `Name is ${typo.distance} edit(s) away from popular package '${typo.name}' — possible typosquat. Did you mean '${typo.name}'?`);
@@ -45,7 +51,7 @@ async function checkPackage(rawName, opts={}){
   }
   if(versionAgeDays!==null && versionAgeDays<3 && ageDays>365) add("warn","FRESH_VERSION",15,`This version was published ${Math.floor(versionAgeDays)} day(s) ago on an old package — check for maintainer takeover`);
   // 4. Downloads / adoption
-  const downloads=await getDownloads(name);
+  const downloads=downloadsEarly;
   if(downloads!==null){
     if(downloads<100) add("warn","LOW_DOWNLOADS",20,`Very low adoption: ${downloads} downloads last week`);
     else if(downloads<1000) add("warn","LOW_DOWNLOADS",10,`Low adoption: ${downloads.toLocaleString()} downloads last week`);
@@ -68,6 +74,9 @@ async function checkPackage(rawName, opts={}){
     else add("warn","INSTALL_SCRIPT",25,`Has an '${h}' install script (runs automatically with your credentials): ${body.slice(0,120)}`);
   }
   if(!hooks.length) add("ok","NO_INSTALL_SCRIPT",0,"No install scripts — nothing runs automatically on install");
+  // 6b. Version diff — takeover signals vs the previously published version:
+  // publisher changed, install script newly added, repository moved.
+  findings.push(...diffVersions(previousVersion(meta,version), vmeta));
   // 7. Known vulnerabilities / malware (OSV, includes MAL- malware advisories)
   const vulns=await queryOSV(name,version);
   for(const v of vulns.slice(0,10)){

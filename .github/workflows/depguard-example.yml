@@ -1,0 +1,15 @@
+# Example: use DepGuard as a CI gate in your own repository.
+# Copy this file to .github/workflows/depguard.yml in your project.
+name: DepGuard
+on: [pull_request]
+jobs:
+  depguard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # In this repo the action is local; other repos would use
+      #   uses: PrachiDashrath/depguard@main   (or the team repo)
+      - uses: ./
+        with:
+          path: "."
+          fail-on: "block"

@@ -1,0 +1,20 @@
+name: DepGuard dependency gate
+on: [pull_request]
+jobs:
+  depguard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # Fails the PR if any dependency in package.json scores BLOCK
+      # (exit 1). WARN (exit 2) is reported but does not fail the build.
+      - name: Scan dependencies with DepGuard
+        run: |
+          node bin/depguard.js scan --file package.json || code=$?
+          if [ "${code:-0}" = "1" ]; then
+            echo "::error::DepGuard BLOCKED a dependency — see the scan output above."
+            exit 1
+          fi
+          echo "DepGuard scan passed (exit ${code:-0})."

@@ -56,4 +56,5 @@ async function main(){
   if(results.some(r=>r.verdict==="WARN")) console.log("DepGuard guard: warning verdict — proceeding, review the package later.");
   return runReal();
 }
-main().catch(e=>{ console.error("DepGuard guard error:",e.message); process.exit(2); });
+if(require.main===module) main().catch(e=>{ console.error("DepGuard guard error:",e.message); process.exit(2); });
+module.exports={packageArgs,INSTALL_CMDS};

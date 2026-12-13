@@ -43,7 +43,7 @@ Guard mode section below. To check and install through DepGuard directly, use
 |---|---|
 | `depguard check <pkg>[@ver] [--for "<intent>"] [--deep] [--json]` | Full pre-install verdict with reasons and risk score |
 | `depguard install <pkg...>` | Checks first; installs only if cleared (BLOCK stops everything, WARN needs `--force`, `--dry-run` checks only) |
-| `depguard scan [--sbom sbom.json]` | Verdicts for every dependency in `package.json` + optional CycloneDX SBOM |
+| `depguard scan [--lockfile package-lock.json] [--sbom sbom.json] [--html report.html]` | Verdicts for every dependency — reads `package-lock.json` when present, so transitive dependencies are included — + optional CycloneDX SBOM and HTML report |
 | `depguard suggest --for "<what you need>"` | **Right-package finder**: known-good packages + live registry search for a stated need |
 | `depguard init` | Writes a `depguard.config.json` policy (thresholds, allow/block lists, deny-install-scripts) |
 | `depguard audit` | Recent verdicts (every verdict is logged to `~/.depguard/audit.log.jsonl`) |
@@ -86,7 +86,8 @@ audit log, and only then hands over to the real npm with your original arguments
 6. **Install scripts** — `preinstall/install/postinstall/prepare` are the install-time attack surface; scripts touching credentials, `curl|wget`, `eval`, shells → BLOCK
 7. **Known vulns & malware** — live OSV query (includes `MAL-` malware advisories), not just CVEs
 8. **Intent match** *(the differentiator)* — with `--for "validate emails"`, the package's description/keywords are matched against what you actually asked for; a safe-but-wrong package is flagged, and better-known alternatives are suggested
-9. **Deep scan** *(`--deep`, opt-in)* — downloads the tarball and **statically** scans the real source (never runs it) for credential access, secret env vars, `eval`, shell spawning, raw-IP calls, base64-to-exec
+9. **Version diff** — the version being installed is compared with the previously published one: publisher changed, an install script newly added, or the repository moved are account-takeover signals
+10. **Deep scan** *(`--deep`, opt-in)* — downloads the tarball and **statically** scans the real source (never runs it) for credential access, secret env vars, `eval`, shell spawning, raw-IP calls, base64-to-exec
 
 Scores are explainable: every finding prints with its points, and the verdict is
 `score >= blockScore (60)` → BLOCK, `>= warnScore (30)` → WARN, else ALLOW —
@@ -128,9 +129,32 @@ gVisor dynamic sandbox.
 ## Tests
 
 ```bash
-npm test   # 8 unit tests: typosquat distance, intent match/mismatch,
-           # scoring/verdict rules, allowlist-vs-malware, tar parser
+npm test        # 15 unit tests: typosquat distance, intent match/mismatch,
+                # scoring/verdict rules, allowlist-vs-malware, tar parser,
+                # version diff, lockfile parsing, HTML report, guard parsing
+npm run benchmark   # measured latency + flag-rate over 30 well-known packages
 ```
+
+
+## CI gate (GitHub Action)
+
+DepGuard ships as a composite GitHub Action (`action.yml`) plus an example
+workflow (`.github/workflows/depguard-example.yml`): on every push/PR it scans
+the project's `package.json`/`package-lock.json` (transitive dependencies
+included), uploads an HTML report, and fails the build on a BLOCK verdict
+(optionally on WARN). Exit codes: `0` ALLOW, `1` BLOCK, `2` WARN.
+
+## Round 2 documents
+
+- `ARCHITECTURE.md` — system architecture, security and privacy design, patterns, limitations
+- `TESTING.md` — testing and measured benchmarking evidence (honest numbers, not targets)
+- `ROUND2_PLAN.md` — ActTrident Round 2 plan and progress
+
+## AI disclosure
+
+Built with AI assistance (Muse) for ActTrident AI Hackathon 2026, with the
+team reviewing, testing and verifying every behaviour live. The verdict is
+fully deterministic — no LLM is in the decision path and no API key is needed.
 
 ## Layout
 

@@ -1,6 +1,6 @@
 {
   "name": "depguard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DepGuard — pre-install intelligence for npm: is it safe, is it real, and is it the RIGHT package for what you asked for?",
   "bin": {
     "depguard": "bin/depguard.js"
@@ -9,7 +9,8 @@
   "scripts": {
     "test": "node --test test/checks.test.js",
     "start": "node bin/depguard.js",
-    "check:demo": "node bin/depguard.js check express"
+    "check:demo": "node bin/depguard.js check express",
+    "benchmark": "node scripts/benchmark.js"
   },
   "keywords": [
     "supply-chain",
@@ -22,8 +23,5 @@
   "license": "MIT",
   "engines": {
     "node": ">=18"
-  },
-  "dependencies": {
-    "express": "^5.3.0"
   }
 }

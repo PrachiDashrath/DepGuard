@@ -18,3 +18,50 @@ test("tar parser reads file entries without executing anything",()=>{
   const buf=Buffer.concat([hdr,content,Buffer.alloc(512-(content.length%512))]);
   const files=parseTar(buf); assert.equal(files.length,1); assert.equal(files[0].data.toString(),"console.log(1)");
 });
+
+
+// --- Round 2 additions ---
+const {diffVersions,previousVersion}=require("../src/version-diff");
+const {parseLockfile}=require("../src/lockfile");
+const {htmlReport,esc}=require("../src/html-report");
+const {packageArgs,INSTALL_CMDS}=require("../src/guard");
+
+test("version diff flags a new install script and publisher change",()=>{
+  const prev={version:"1.0.0",scripts:{},_npmUser:{name:"alice"},repository:{url:"https://github.com/a/b"}};
+  const curr={version:"1.0.1",scripts:{postinstall:"node evil.js"},_npmUser:{name:"mallory"},repository:{url:"https://github.com/a/b"}};
+  const codes=diffVersions(prev,curr).map(f=>f.code);
+  assert.ok(codes.includes("NEW_INSTALL_SCRIPT")); assert.ok(codes.includes("PUBLISHER_CHANGED"));
+});
+test("version diff is clean when nothing changed",()=>{
+  const v={version:"1.0.0",scripts:{},_npmUser:{name:"alice"}};
+  const f=diffVersions(v,{...v,version:"1.0.1"});
+  assert.equal(f.length,1); assert.equal(f[0].level,"ok");
+});
+test("previousVersion picks the version published before, not by number",()=>{
+  const meta={versions:{"1.0.0":{version:"1.0.0"},"2.0.0":{version:"2.0.0"},"1.0.1":{version:"1.0.1"}},
+    time:{"1.0.0":"2024-01-01T00:00:00Z","2.0.0":"2024-06-01T00:00:00Z","1.0.1":"2024-07-01T00:00:00Z"}};
+  assert.equal(previousVersion(meta,"1.0.1").version,"2.0.0");
+  assert.equal(previousVersion(meta,"1.0.0"),null);
+});
+test("lockfile parser includes transitive and scoped packages, deduped",()=>{
+  const lock={packages:{"":{name:"app"},"node_modules/express":{version:"4.19.2"},
+    "node_modules/express/node_modules/qs":{version:"6.11.0"},
+    "node_modules/@scope/pkg":{version:"1.2.3"},"node_modules/qs":{version:"6.11.0"}}};
+  const got=parseLockfile(lock).map(d=>`${d.name}@${d.version}`);
+  assert.deepEqual(got,["@scope/pkg@1.2.3","express@4.19.2","qs@6.11.0"]);
+});
+test("html report escapes package text",()=>{
+  const html=htmlReport([{name:"<script>x</script>",version:"1",verdict:"BLOCK",score:100,description:"a & b",findings:[{level:"block",message:"<b>bad</b>"}]}]);
+  assert.ok(!html.includes("<script>x")); assert.ok(html.includes("&lt;script&gt;")); assert.equal(esc(`a"b`),"a&quot;b");
+});
+test("guard parses install args and skips flag values",()=>{
+  assert.deepEqual(packageArgs(["install","express","--save-dev","lodash@4","--registry","https://x","chalk"]),["express","lodash@4","chalk"]);
+  assert.deepEqual(packageArgs(["install"]),[]);
+  assert.ok(INSTALL_CMDS.has("install")&&!INSTALL_CMDS.has("run"));
+});
+test("policy block list forces BLOCK, deny-scripts forces BLOCK",()=>{
+  const clean=[{level:"ok",code:"OK",points:0,message:"fine"}];
+  assert.equal(finish("x","1",clean,[],{policy:{warnScore:30,blockScore:60,allow:[],block:["x"]}}).verdict,"BLOCK");
+  const script=[{level:"warn",code:"INSTALL_SCRIPT",points:25,message:"script"}];
+  assert.equal(finish("x","1",script,[],{policy:{warnScore:30,blockScore:60,allow:[],block:[],denyInstallScripts:true}}).verdict,"BLOCK");
+});
