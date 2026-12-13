@@ -76,50 +76,6 @@ shims into `~/.depguard-shim` that call `src/guard.js`, and puts that folder
 first on your user PATH. `guard.js` runs the normal check chain, logs to the
 audit log, and only then hands over to the real npm with your original arguments.
 
-## Separate Python Analyzer service
-
-The optional analyzer runs independently from the DepGuard client. It accepts
-the package name, curated npm registry metadata, download/OSV context, and
-DepGuard's deterministic assessment. It returns structured JSON containing the
-same verdict, score, and findings plus an explanation and recommendations.
-Gemini is optional and its API key belongs only on the analyzer host.
-
-```powershell
-# For local development:
-Copy-Item agent\.env.example agent\.env
-# Edit agent\.env, then run:
-python agent\server.py
-```
-
-For Render, push this repository to a Git provider, then create a Blueprint in
-Render from the repository. The root [render.yaml](render.yaml) configures the
-Python web service, its `/health` check, and the secret-file path. In the
-service's **Environment → Secret Files**, upload a file named `depguard.env`
-containing `GEMINI_API_KEY=...` (optional) and
-`DEPGUARD_ANALYZER_TOKEN=...` (recommended). The deployed server reads that
-file. Render does not automatically upload your local `.env`; do not commit a
-real `.env` file or put the Gemini key in the client.
-
-After deployment, configure the DepGuard client with the Render service URL and
-the same analyzer token:
-
-Set these in `agent\.env`:
-
-```dotenv
-DEPGUARD_ANALYZER_URL=https://your-service.onrender.com
-DEPGUARD_ANALYZER_TOKEN=the-same-long-random-token
-```
-
-Then run:
-
-```powershell
-node bin\depguard.js analyze express
-```
-
-The service honors Render's `PORT` variable and uses port 8787 locally. See
-[agent/README.md](agent/README.md) for deployment details and env-file setup.
-If the service cannot be reached, DepGuard uses its local checks.
-
 ## The check chain (cheapest first, can short-circuit)
 
 1. **Existence** — a name that isn't on npm is the hallucination/slopsquat pattern → BLOCK, with the closest real names suggested
@@ -181,11 +137,7 @@ npm test   # 8 unit tests: typosquat distance, intent match/mismatch,
 ```
 bin/depguard.js       CLI: check / install / scan / suggest / init / audit / cache
 src/checks.js         the local check chain + deterministic scoring/verdict
-src/analyzer.js       gathers context and coordinates the remote analyzer
-src/analyzer-client.js HTTP client for the standalone Python service
 src/registry.js       npm registry, downloads API, OSV
 src/deep.js           tarball static scanner (no execution, ever)
-agent/server.py       standalone HTTP analyzer with optional Gemini integration
-agent/test_server.py  Python service contract tests
 test/checks.test.js   Node tests
 ```

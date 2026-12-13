@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const fs=require("fs"),path=require("path"),{spawn,spawnSync}=require("child_process");
+const fs=require("fs"),path=require("path"),{spawnSync}=require("child_process");
 const {checkPackage}=require("../src/checks");
 const {printResult}=require("../src/report");
 const {loadPolicy}=require("../src/policy");
@@ -8,7 +8,6 @@ const audit=require("../src/audit");
 const {cyclonedx}=require("../src/sbom");
 const {searchPackages}=require("../src/registry");
 const {suggestForIntent}=require("../src/intent");
-const {analyzePackage}=require("../src/analyzer");
 
 function flags(argv){
   const out={_:[]}; for(let i=0;i<argv.length;i++){ const a=argv[i];
@@ -32,8 +31,6 @@ Usage:
   depguard suggest --for "<what you need>"        Find the right package first
   depguard init                                    Write a depguard.config.json policy
   depguard audit                                   Show recent verdicts
-  depguard analyze <pkg> [--for "..."] [--json]    Ask the Analyzer (facts + plain explanation)
-  depguard analyzer start                          Start the Python Analyzer server (port 8787)
   depguard cache clear|stats
 
 Exit codes: 0 = ALLOW, 1 = BLOCK, 2 = WARN (check/scan only)
@@ -56,32 +53,6 @@ async function main(){
     const found=await searchPackages(args.for,8);
     for(const p of found) console.log(`  - ${p.name}@${p.version} — ${p.description}`);
     console.log("\nRun `depguard check <name> --for \"...\"` to verify one before installing."); return;
-  }
-  if(cmd==="analyze"){
-    const name=args._[1]; if(!name){ console.error("Usage: depguard analyze <pkg>"); process.exitCode=2; return; }
-    const r=await analyzePackage(name,{for:args.for,policy});
-    if(args.json){ console.log(JSON.stringify(r,null,2)); }
-    else{
-      printResult(r);
-      console.log(`\nAnalyzer: ${r.explanation}`);
-      console.log(`Risk summary: ${r.riskSummary}`);
-      for(const recommendation of r.recommendations) console.log(`Recommendation: ${recommendation}`);
-      if(r.facts.cves.length) console.log(`CVEs: ${r.facts.cves.map(c=>c.id).join(", ")}`);
-      console.log(`AI explanation: ${r.aiUsed?"Gemini (key on Analyzer side only)":"off — local explanation, no key needed"}`);
-    }
-    audit.log([r],"analyze"); process.exitCode=r.verdict==="BLOCK"?1:r.verdict==="WARN"?2:0; return;
-  }
-  if(cmd==="analyzer"){
-    if(args._[1]==="start"){
-      const script=path.join(__dirname,"..","agent","server.py");
-      const python=process.env.PYTHON||(process.platform==="win32"?"python":"python3");
-      console.log("Starting the Python Analyzer server...");
-      const child=spawn(python,[script],{stdio:"inherit"});
-      child.on("error",e=>{ console.error(`Cannot start Python Analyzer: ${e.message}`); process.exitCode=2; });
-      child.on("exit",code=>{ process.exitCode=code??1; });
-      return;
-    }
-    console.error("Usage: depguard analyzer start"); process.exitCode=2; return;
   }
   if(cmd==="check"){
     const name=args._[1]; if(!name){ console.error("Usage: depguard check <pkg>"); process.exitCode=2; return; }

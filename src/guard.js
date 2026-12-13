@@ -3,18 +3,10 @@
 // Plain `npm install <pkg>` (including copy-pasted AI suggestions) is checked
 // FIRST. BLOCK = real npm never runs. Everything else passes straight through.
 const {spawnSync}=require("child_process");
-const fs=require("fs"),path=require("path");
+const fs=require("fs");
 const {checkPackage}=require("./checks");
 const {loadPolicy}=require("./policy");
-const {analyzePackage}=require("./analyzer");
 const audit=require("./audit");
-
-// The analyzer receives local assessment and registry context. Its returned
-// verdict is deterministic and unchanged; local checks remain the fallback.
-async function checkOne(p,policy){
-  if(process.env.DEPGUARD_ANALYZER_URL) return analyzePackage(p,{policy});
-  return checkPackage(p,{policy});
-}
 
 const INSTALL_CMDS=new Set(["install","i","add","in","ins","inst","install-ci-test"]);
 const VALUE_FLAGS=new Set(["--registry","--prefix","--cache","--userconfig","--loglevel","--tag","--workspace","-w","--proxy","--https-proxy"]);
@@ -48,7 +40,7 @@ async function main(){
     if(!deps.length) return runReal();
     console.log(`DepGuard guard: checking ${deps.length} dependencies from package.json before npm runs...`);
     const results=[];
-    for(const d of deps){ const r=await checkOne(d,policy); results.push(r);
+    for(const d of deps){ const r=await checkPackage(d,{policy}); results.push(r);
       if(r.verdict==="BLOCK") console.log(`  BLOCK ${r.score}/100  ${d} — ${r.findings.find(f=>f.level==="block")?.message||""}`); }
     audit.log(results,"guard-scan");
     if(results.some(r=>r.verdict==="BLOCK")){ console.error("DepGuard guard: a dependency is BLOCKED. npm was NOT run."); process.exit(1); }
@@ -57,8 +49,8 @@ async function main(){
   }
 
   const results=[];
-  for(const p of pkgs){ const r=await checkOne(p,policy); results.push(r);
-    console.log(`DepGuard guard${r.viaAnalyzer?" (via Analyzer)":""}: ${r.verdict} ${r.score}/100  ${r.name}${r.version?"@"+r.version:""}${r.verdict!=="ALLOW"?" — "+(r.findings.find(f=>f.level==="block"||f.level==="warn")?.message||""):""}`); }
+  for(const p of pkgs){ const r=await checkPackage(p,{policy}); results.push(r);
+    console.log(`DepGuard guard: ${r.verdict} ${r.score}/100  ${r.name}${r.version?"@"+r.version:""}${r.verdict!=="ALLOW"?" — "+(r.findings.find(f=>f.level==="block"||f.level==="warn")?.message||""):""}`); }
   audit.log(results,"guard-install");
   if(results.some(r=>r.verdict==="BLOCK")){ console.error("DepGuard guard: BLOCKED. npm was NOT run, nothing was installed."); process.exit(1); }
   if(results.some(r=>r.verdict==="WARN")) console.log("DepGuard guard: warning verdict — proceeding, review the package later.");
