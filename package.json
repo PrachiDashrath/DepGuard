@@ -7,10 +7,11 @@
   },
   "main": "src/checks.js",
   "scripts": {
-    "test": "node --test test/checks.test.js",
+    "test": "node --test test/checks.test.js test/mcp.test.js",
     "start": "node bin/depguard.js",
     "check:demo": "node bin/depguard.js check express",
-    "benchmark": "node scripts/benchmark.js"
+    "benchmark": "node scripts/benchmark.js",
+    "mcp": "node src/mcp-server.js"
   },
   "keywords": [
     "supply-chain",

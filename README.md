@@ -48,6 +48,7 @@ Guard mode section below. To check and install through DepGuard directly, use
 | `depguard init` | Writes a `depguard.config.json` policy (thresholds, allow/block lists, deny-install-scripts) |
 | `depguard audit` | Recent verdicts (every verdict is logged to `~/.depguard/audit.log.jsonl`) |
 | `depguard cache clear\|stats` | Verdict cache (24 h, `~/.depguard/cache.json`) — repeat checks are instant |
+| `depguard mcp` | MCP server for AI agents: `check_package` + `suggest_package` tools over stdio |
 
 Exit codes: `0` ALLOW · `1` BLOCK · `2` WARN — so it drops straight into CI as a gate.
 
@@ -131,12 +132,29 @@ gVisor dynamic sandbox.
 ## Tests
 
 ```bash
-npm test        # 15 unit tests: typosquat distance, intent match/mismatch,
+npm test        # 26 unit tests: typosquat distance, intent match/mismatch,
                 # scoring/verdict rules, allowlist-vs-malware, tar parser,
-                # version diff, lockfile parsing, HTML report, guard parsing
+                # version diff, lockfile parsing, HTML report, guard parsing, MCP tools
 npm run benchmark   # measured latency + flag-rate over 30 well-known packages
 ```
 
+
+
+## MCP server for AI agents
+
+AI coding agents hallucinate package names. DepGuard ships an MCP server so an
+agent can ask before it suggests an install:
+
+```bash
+depguard mcp   # stdio MCP server, zero dependencies
+```
+
+Tools exposed: `check_package` (name + optional intent -> verdict, score,
+findings, alternatives, `safeToSuggestInstall`) and `suggest_package`
+(intent -> known-good packages). Example: an agent about to suggest
+`reqeusts` gets back BLOCK 100, `safeToSuggestInstall: false`, and the real
+alternatives `requests` / `request` — the fake name never reaches a terminal.
+Point any MCP client (Claude, Cursor, VS Code) at `node bin/depguard.js mcp`.
 
 ## CI gate (GitHub Action & GitLab CI)
 

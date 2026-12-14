@@ -19,8 +19,8 @@ words, and only then lets npm proceed.
           |
           v
   +------------------+        package name only        +------------------+
-  |  GUARD (client)  | --------------------------------> |     ANALYZER     |
-  |  npm shim / CLI  | <-------------------------------- |   (the brain)    |
+  |  GUARD / CLI /   | --------------------------------> |   CHECK CHAIN    |
+  |  MCP server      | <-------------------------------- |   (local brain)  |
   +------------------+     ALLOW / WARN / BLOCK + why    +------------------+
           |                                                        |
           | ALLOW only                                             | fetches
@@ -34,7 +34,9 @@ words, and only then lets npm proceed.
 - **Guard** (`src/guard.js`, `shim/`): a thin interceptor. It recognises install
   commands, runs the same local check chain, and obeys the verdict.
   Non-install npm commands pass through untouched.
-- **CLI** (`bin/depguard.js`): `check / install / scan / suggest / init / audit / cache`.
+- **CLI** (`bin/depguard.js`): `check / install / scan / suggest / init / audit / cache / mcp`.
+- **MCP server** (`src/mcp-server.js`): stdio MCP tools `check_package` and
+  `suggest_package` so AI agents verify a name before suggesting an install.
 - **Check chain** (`src/checks.js`): the scoring engine, shared by CLI, guard
   fallback so every path gives the same verdict.
 
