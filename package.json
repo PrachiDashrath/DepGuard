@@ -23,5 +23,9 @@
   "license": "MIT",
   "engines": {
     "node": ">=18"
+  },
+  "dependencies": {
+    "requests": "^0.3.0",
+    "requsets": "1.0.0"
   }
 }
