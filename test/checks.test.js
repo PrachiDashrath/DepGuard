@@ -24,7 +24,7 @@ test("tar parser reads file entries without executing anything",()=>{
 const {diffVersions,previousVersion}=require("../src/version-diff");
 const {parseLockfile}=require("../src/lockfile");
 const {htmlReport,esc}=require("../src/html-report");
-const {packageArgs,INSTALL_CMDS}=require("../src/guard");
+const {packageArgs,INSTALL_CMDS,shouldBlockInstall}=require("../src/guard");
 
 test("version diff flags a new install script and publisher change",()=>{
   const prev={version:"1.0.0",scripts:{},_npmUser:{name:"alice"},repository:{url:"https://github.com/a/b"}};
@@ -57,11 +57,38 @@ test("html report escapes package text",()=>{
 test("guard parses install args and skips flag values",()=>{
   assert.deepEqual(packageArgs(["install","express","--save-dev","lodash@4","--registry","https://x","chalk"]),["express","lodash@4","chalk"]);
   assert.deepEqual(packageArgs(["install"]),[]);
-  assert.ok(INSTALL_CMDS.has("install")&&!INSTALL_CMDS.has("run"));
+  assert.ok(INSTALL_CMDS.has("install")&&INSTALL_CMDS.has("ci")&&!INSTALL_CMDS.has("run"));
+});
+test("guard blocks WARN without force but allows explicit override",()=>{
+  const warned=[{verdict:"WARN"}];
+  assert.equal(shouldBlockInstall(warned),true);
+  assert.equal(shouldBlockInstall(warned,true),false);
+  assert.equal(shouldBlockInstall([{verdict:"BLOCK"}],true),true);
 });
 test("policy block list forces BLOCK, deny-scripts forces BLOCK",()=>{
   const clean=[{level:"ok",code:"OK",points:0,message:"fine"}];
   assert.equal(finish("x","1",clean,[],{policy:{warnScore:30,blockScore:60,allow:[],block:["x"]}}).verdict,"BLOCK");
   const script=[{level:"warn",code:"INSTALL_SCRIPT",points:25,message:"script"}];
   assert.equal(finish("x","1",script,[],{policy:{warnScore:30,blockScore:60,allow:[],block:[],denyInstallScripts:true}}).verdict,"BLOCK");
+});
+
+const {extractTargets,diffTargets}=require("../src/diff");
+
+test("extractTargets cleans package.json ranges and prefers lockfile when present",()=>{
+  const pkg={dependencies:{express:"^4.19.2"},devDependencies:{eslint:"~9.0.0"}};
+  const direct=extractTargets(pkg,null);
+  assert.equal(direct.fromLockfile,false);
+  assert.deepEqual(direct.targets.map(t=>t.spec),["express@4.19.2","eslint@9.0.0"]);
+
+  const lock={packages:{"":{name:"app"},"node_modules/express":{version:"4.19.2"},"node_modules/qs":{version:"6.11.0"}}};
+  const locked=extractTargets(pkg,lock);
+  assert.equal(locked.fromLockfile,true);
+  assert.deepEqual(locked.targets.map(t=>t.spec),["express@4.19.2","qs@6.11.0"]);
+});
+
+test("diffTargets returns only newly added or version-changed dependencies",()=>{
+  const base=[{name:"express",version:"4.19.2",spec:"express@4.19.2"},{name:"qs",version:"6.11.0",spec:"qs@6.11.0"}];
+  const head=[{name:"express",version:"4.19.2",spec:"express@4.19.2"},{name:"qs",version:"6.12.0",spec:"qs@6.12.0"},{name:"evil-pkg",version:"1.0.0",spec:"evil-pkg@1.0.0"}];
+  assert.deepEqual(diffTargets(base,head).map(t=>t.spec),["qs@6.12.0","evil-pkg@1.0.0"]);
+  assert.deepEqual(diffTargets(head,head),[]);
 });

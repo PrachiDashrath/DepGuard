@@ -8,7 +8,7 @@ const {checkPackage}=require("./checks");
 const {loadPolicy}=require("./policy");
 const audit=require("./audit");
 
-const INSTALL_CMDS=new Set(["install","i","add","in","ins","inst","install-ci-test"]);
+const INSTALL_CMDS=new Set(["install","i","add","in","ins","inst","ci","install-ci-test"]);
 const VALUE_FLAGS=new Set(["--registry","--prefix","--cache","--userconfig","--loglevel","--tag","--workspace","-w","--proxy","--https-proxy"]);
 
 function packageArgs(args){
@@ -19,6 +19,9 @@ function packageArgs(args){
     if(a.startsWith("-")) continue;
     out.push(a);
   } return out;
+}
+function shouldBlockInstall(results, force=false){
+  return results.some(r=>r.verdict==="BLOCK") || (!force && results.some(r=>r.verdict==="WARN"));
 }
 async function main(){
   const args=process.argv.slice(2);
@@ -41,9 +44,13 @@ async function main(){
     console.log(`DepGuard guard: checking ${deps.length} dependencies from package.json before npm runs...`);
     const results=[];
     for(const d of deps){ const r=await checkPackage(d,{policy}); results.push(r);
-      if(r.verdict==="BLOCK") console.log(`  BLOCK ${r.score}/100  ${d} — ${r.findings.find(f=>f.level==="block")?.message||""}`); }
+      if(r.verdict!=="ALLOW") console.log(`  ${r.verdict} ${r.score}/100  ${d} — ${r.findings.find(f=>f.level==="block"||f.level==="warn")?.message||""}`); }
     audit.log(results,"guard-scan");
-    if(results.some(r=>r.verdict==="BLOCK")){ console.error("DepGuard guard: a dependency is BLOCKED. npm was NOT run."); process.exit(1); }
+    if(shouldBlockInstall(results,args.includes("--force"))){
+      const blocked=results.some(r=>r.verdict==="BLOCK");
+      console.error(`DepGuard guard: ${blocked?"a dependency is BLOCKED":"a dependency has a WARN verdict"}. npm was NOT run.${blocked?"":" Re-run with --force if you trust these packages."}`);
+      process.exit(blocked?1:2);
+    }
     console.log("DepGuard guard: no blocks. Handing over to npm.");
     return runReal();
   }
@@ -52,9 +59,13 @@ async function main(){
   for(const p of pkgs){ const r=await checkPackage(p,{policy}); results.push(r);
     console.log(`DepGuard guard: ${r.verdict} ${r.score}/100  ${r.name}${r.version?"@"+r.version:""}${r.verdict!=="ALLOW"?" — "+(r.findings.find(f=>f.level==="block"||f.level==="warn")?.message||""):""}`); }
   audit.log(results,"guard-install");
-  if(results.some(r=>r.verdict==="BLOCK")){ console.error("DepGuard guard: BLOCKED. npm was NOT run, nothing was installed."); process.exit(1); }
-  if(results.some(r=>r.verdict==="WARN")) console.log("DepGuard guard: warning verdict — proceeding, review the package later.");
+  if(shouldBlockInstall(results,args.includes("--force"))){
+    const blocked=results.some(r=>r.verdict==="BLOCK");
+    console.error(`DepGuard guard: ${blocked?"BLOCKED":"WARN verdict requires confirmation"}. npm was NOT run, nothing was installed.${blocked?"":" Re-run with --force if you trust these packages."}`);
+    process.exit(blocked?1:2);
+  }
+  if(results.some(r=>r.verdict==="WARN")) console.log("DepGuard guard: WARN overridden with --force; proceeding.");
   return runReal();
 }
 if(require.main===module) main().catch(e=>{ console.error("DepGuard guard error:",e.message); process.exit(2); });
-module.exports={packageArgs,INSTALL_CMDS};
+module.exports={packageArgs,INSTALL_CMDS,shouldBlockInstall};

@@ -10,10 +10,11 @@ const {searchPackages}=require("../src/registry");
 const {suggestForIntent}=require("../src/intent");
 const {parseLockfile}=require("../src/lockfile");
 const {htmlReport}=require("../src/html-report");
+const {extractTargets,diffTargets,gitShowJson}=require("../src/diff");
 
 function flags(argv){
   const out={_:[]}; for(let i=0;i<argv.length;i++){ const a=argv[i];
-    if(["--for","--file","--sbom","--html","--lockfile"].includes(a)) out[a.slice(2)]=argv[++i];
+    if(["--for","--file","--sbom","--html","--lockfile","--base"].includes(a)) out[a.slice(2)]=argv[++i];
     else if(a.startsWith("--")) out[a.slice(2)]=true; else out._.push(a); } return out;
 }
 async function runCheck(name,args,policy){
@@ -29,7 +30,7 @@ Pre-install intelligence: is it safe, is it real, and is it the RIGHT package?
 Usage:
   depguard check <pkg>[@<version>] [--for "<what you need it for>"] [--deep] [--json] [--no-cache]
   depguard install <pkg...> [--for "<intent>"] [--force] [--dry-run]
-  depguard scan [--file package.json] [--lockfile package-lock.json] [--sbom sbom.json] [--html report.html] [--json]
+  depguard scan [--file package.json] [--lockfile package-lock.json] [--base <git-ref>] [--deep] [--sbom sbom.json] [--html report.html] [--json]
   depguard suggest --for "<what you need>"        Find the right package first
   depguard init                                    Write a depguard.config.json policy
   depguard audit                                   Show recent verdicts
@@ -79,18 +80,28 @@ async function main(){
   if(cmd==="scan"){
     const file=args.file||"package.json";
     let pkg; try{ pkg=JSON.parse(fs.readFileSync(file,"utf8")); }catch(e){ console.error(`Cannot read ${file}`); process.exitCode=2; return; }
-    const deps={...(pkg.dependencies||{}),...(pkg.devDependencies||{})};
-    let targets=Object.keys(deps).map(n=>({name:n,spec:`${n}@${String(deps[n]).replace(/^[\^~>=<\s]+/,"")}`}));
     const lockPath=args.lockfile||path.join(path.dirname(file)||".","package-lock.json");
+    let lockJson=null;
     if(args.lockfile||fs.existsSync(lockPath)){
-      try{ const locked=parseLockfile(JSON.parse(fs.readFileSync(lockPath,"utf8")));
-        if(locked.length){ targets=locked.map(d=>({name:d.name,spec:`${d.name}@${d.version}`})); console.log(`\nLockfile ${lockPath}: ${locked.length} packages including transitive dependencies.`); }
-      }catch(e){ if(args.lockfile){ console.error(`Cannot read lockfile ${lockPath}`); process.exitCode=2; return; } }
+      try{ lockJson=JSON.parse(fs.readFileSync(lockPath,"utf8")); }
+      catch(e){ if(args.lockfile){ console.error(`Cannot read lockfile ${lockPath}`); process.exitCode=2; return; } }
+    }
+    let {targets,fromLockfile}=extractTargets(pkg,lockJson);
+    if(fromLockfile) console.log(`\nLockfile ${lockPath}: ${targets.length} packages including transitive dependencies.`);
+    if(args.base){
+      let basePkg=null,baseLock=null;
+      try{
+        basePkg=gitShowJson(args.base,file);
+        if(args.lockfile||fs.existsSync(lockPath)) baseLock=gitShowJson(args.base,lockPath);
+      }catch(e){ console.error(`Cannot read base ref '${args.base}': ${e.message}`); process.exitCode=2; return; }
+      const baseTargets=basePkg?extractTargets(basePkg,baseLock).targets:[];
+      targets=diffTargets(baseTargets,targets);
+      console.log(`\nDiff against ${args.base}: ${targets.length} added/updated package(s).`);
     }
     console.log(`\nScanning ${targets.length} dependencies...`);
     const results=[];
     for(const t of targets){ const r=await runCheck(t.spec,args,policy); results.push(r); console.log(`  ${r.verdict.padEnd(5)} ${r.score.toString().padStart(3)}/100  ${r.name}@${r.version||""}`); }
-    audit.log(results,"scan");
+    if(results.length) audit.log(results,"scan");
     if(args.html){ fs.writeFileSync(args.html,htmlReport(results,`DepGuard scan — ${pkg.name||file}`)); console.log(`\nHTML report written to ${args.html}`); }
     if(args.sbom){ fs.writeFileSync(args.sbom,JSON.stringify(cyclonedx(results,pkg.name||"app"),null,2)+"\n"); console.log(`\nCycloneDX SBOM written to ${args.sbom}`); }
     if(args.json) console.log(JSON.stringify(results,null,2));

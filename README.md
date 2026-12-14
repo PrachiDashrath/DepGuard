@@ -43,7 +43,7 @@ Guard mode section below. To check and install through DepGuard directly, use
 |---|---|
 | `depguard check <pkg>[@ver] [--for "<intent>"] [--deep] [--json]` | Full pre-install verdict with reasons and risk score |
 | `depguard install <pkg...>` | Checks first; installs only if cleared (BLOCK stops everything, WARN needs `--force`, `--dry-run` checks only) |
-| `depguard scan [--lockfile package-lock.json] [--sbom sbom.json] [--html report.html]` | Verdicts for every dependency — reads `package-lock.json` when present, so transitive dependencies are included — + optional CycloneDX SBOM and HTML report |
+| `depguard scan [--lockfile package-lock.json] [--base <git-ref>] [--deep] [--sbom sbom.json] [--html report.html]` | Verdicts for every dependency (or only added/updated ones with `--base`) — reads `package-lock.json` when present + optional CycloneDX SBOM and HTML report |
 | `depguard suggest --for "<what you need>"` | **Right-package finder**: known-good packages + live registry search for a stated need |
 | `depguard init` | Writes a `depguard.config.json` policy (thresholds, allow/block lists, deny-install-scripts) |
 | `depguard audit` | Recent verdicts (every verdict is logged to `~/.depguard/audit.log.jsonl`) |
@@ -51,7 +51,7 @@ Guard mode section below. To check and install through DepGuard directly, use
 
 Exit codes: `0` ALLOW · `1` BLOCK · `2` WARN — so it drops straight into CI as a gate.
 
-## Guard mode — plain `npm install` checked automatically (Windows)
+## Guard mode — plain `npm install` / `npm ci` checked automatically (Windows)
 
 You don't have to remember a special command. Guard mode puts a tiny DepGuard
 shim in front of the real npm, so even a copy-pasted `npm install <pkg>` from an
@@ -67,8 +67,10 @@ npm install is-odd     # checked, then installs normally
 npm --version          # not an install: passes straight through, untouched
 ```
 
-Bare `npm install` (no package names) is guarded too: every dependency in
-`package.json` is checked first. Turn it off any time with
+`npm ci` is guarded the same way as `npm install`. Bare `npm install` or
+`npm ci` (no package names) checks every dependency in `package.json` first.
+BLOCK always stops npm; WARN also stops npm unless you explicitly add `--force`
+(for example, `npm install some-package --force`). Turn it off any time with
 `scripts\disable-npm-guard.ps1` (same one-line style), then reopen the terminal.
 
 How it works: the enable script finds your real npm, writes `npm.cmd`/`npm.ps1`
@@ -136,13 +138,24 @@ npm run benchmark   # measured latency + flag-rate over 30 well-known packages
 ```
 
 
-## CI gate (GitHub Action)
+## CI gate (GitHub Action & GitLab CI)
 
-DepGuard ships as a composite GitHub Action (`action.yml`) plus an example
-workflow (`.github/workflows/depguard-example.yml`): on every push/PR it scans
-the project's `package.json`/`package-lock.json` (transitive dependencies
-included), uploads an HTML report, and fails the build on a BLOCK verdict
-(optionally on WARN). Exit codes: `0` ALLOW, `1` BLOCK, `2` WARN.
+### GitHub Actions
+DepGuard ships as a composite GitHub Action ([`action.yml`](action.yml)) plus an example workflow ([`.github/workflows/depguard-example.yml`](.github/workflows/depguard-example.yml)). On every PR it diffs `package.json` / `package-lock.json` against the PR base commit (`diff-only: "true"`), writes a verdict table to the GitHub Step Summary, uploads `depguard-report.html` and `depguard-sbom.json`, and fails the build on `BLOCK` (or `WARN` when `fail-on: "warn"`).
+
+Inputs: `path` (`.`), `fail-on` (`block` | `warn`), `diff-only` (`true`), `base-ref` (`""`), `deep` (`false`), `upload-report` (`true`). Outputs: `verdict`, `blocked-count`, `warn-count`, `report-path`, `sbom-path`.
+
+### GitLab CI
+Include [`ci/gitlab-depguard.yml`](ci/gitlab-depguard.yml) in your `.gitlab-ci.yml`:
+
+```yaml
+include:
+  - local: "ci/gitlab-depguard.yml"
+variables:
+  DEPGUARD_FAIL_ON: "block"   # or "warn"
+```
+
+The `depguard_gate` job runs on `merge_request_event` pipelines when `package.json` or `package-lock.json` changes, diffs against `$CI_MERGE_REQUEST_DIFF_BASE_SHA`, uploads `depguard-report.html` and `depguard-sbom.json` as artifacts, and fails the MR on risky dependencies. Exit codes: `0` ALLOW, `1` BLOCK, `2` WARN.
 
 ## Round 2 documents
 

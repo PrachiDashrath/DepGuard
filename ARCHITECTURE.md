@@ -46,7 +46,8 @@ deterministic, zero-dependency tool: no server, no API key, nothing to deploy.
 
 `npm install <pkg>` → guard intercepts → metadata +
 downloads + OSV fetched → 10 checks run cheapest-first → score + verdict +
-verdict returned → guard blocks (npm never runs) or hands over to real npm.
+verdict returned → guard blocks on BLOCK, or on WARN unless `--force` was
+provided, otherwise hands over to real npm. `npm ci` is guarded as well.
 Bare `npm install` / `npm ci` guards every dependency in `package.json`;
 `depguard scan` additionally reads `package-lock.json` so transitive
 dependencies are checked too, and can emit a CycloneDX SBOM and HTML report.

@@ -61,4 +61,6 @@ anyone can re-check.
 - Analyzer unreachable → guard falls back to local checks (same engine).
 - No Gemini key → built-in plain-language explanation; verdict unchanged.
 - Blocked install → real npm is never started; `node_modules` untouched.
+- WARN verdict in guard mode → real npm is not started unless `--force` is provided.
+- `npm ci` is recognized as an install command and receives the same guard checks.
 - Non-install npm commands → passed through untouched by the guard.

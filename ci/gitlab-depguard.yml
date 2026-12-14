@@ -1,0 +1,56 @@
+# Reusable GitLab CI dependency gate for DepGuard.
+# Include in your project's .gitlab-ci.yml:
+#   include:
+#     - local: "ci/gitlab-depguard.yml"
+#   variables:
+#     DEPGUARD_FAIL_ON: "block"   # or "warn"
+
+depguard_gate:
+  stage: test
+  image: node:20-alpine
+  variables:
+    GIT_DEPTH: 0
+    DEPGUARD_DIR: "."
+    DEPGUARD_PATH: "."
+    DEPGUARD_FAIL_ON: "block"
+    DEPGUARD_DIFF_ONLY: "true"
+    DEPGUARD_DEEP: "false"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - package.json
+        - package-lock.json
+  before_script:
+    - command -v git >/dev/null 2>&1 || apk add --no-cache git
+  script:
+    - |
+      set +e
+      ARGS="scan --file ${DEPGUARD_PATH}/package.json --html depguard-report.html --sbom depguard-sbom.json"
+      if [ "${DEPGUARD_DIFF_ONLY}" = "true" ] && [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA}" ]; then
+        if git rev-parse --verify "${CI_MERGE_REQUEST_DIFF_BASE_SHA}^{commit}" >/dev/null 2>&1; then
+          ARGS="${ARGS} --base ${CI_MERGE_REQUEST_DIFF_BASE_SHA}"
+        else
+          echo "Warning: base commit ${CI_MERGE_REQUEST_DIFF_BASE_SHA} not found; running full scan."
+        fi
+      fi
+      if [ "${DEPGUARD_DEEP}" = "true" ]; then
+        ARGS="${ARGS} --deep"
+      fi
+
+      node "${DEPGUARD_DIR}/bin/depguard.js" ${ARGS}
+      code=$?
+
+      if [ "$code" -gt 2 ]; then
+        echo "DepGuard failed with unexpected exit code $code."
+        exit "$code"
+      fi
+      if [ "${DEPGUARD_FAIL_ON}" = "warn" ]; then
+        [ "$code" -eq 0 ] && exit 0 || exit 1
+      fi
+      [ "$code" -eq 1 ] && exit 1 || exit 0
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - depguard-report.html
+      - depguard-sbom.json
