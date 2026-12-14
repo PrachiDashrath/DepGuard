@@ -36,7 +36,8 @@ words, and only then lets npm proceed.
   Non-install npm commands pass through untouched.
 - **CLI** (`bin/depguard.js`): `check / install / scan / suggest / init / audit / cache / mcp`.
 - **MCP server** (`src/mcp-server.js`): stdio MCP tools `check_package` and
-  `suggest_package` so AI agents verify a name before suggesting an install.
+  `suggest_package` so AI agents verify a name before suggesting an install
+  (shares the 24 h verdict cache at `~/.depguard/cache.json` and logs to `~/.depguard/audit.log.jsonl`).
 - **Check chain** (`src/checks.js`): the scoring engine, shared by CLI, guard
   fallback so every path gives the same verdict.
 

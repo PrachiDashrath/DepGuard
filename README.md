@@ -37,20 +37,30 @@ node bin/depguard.js check express
 Guard mode section below. To check and install through DepGuard directly, use
 `depguard install <pkg>`.
 
+## Features
+
+- **Pre-install safety & right-package checks**: Catches non-existent/slopsquatted names, typosquats (Levenshtein + scope-confusion & affix variants), OSV CVEs & `MAL-` malware advisories, dangerous install scripts, maintainer-takeover version diffs, and intent mismatches (`--for`).
+- **24-hour local verdict caching**: `check`, `install`, `scan`, and `mcp` share a local 24-hour verdict cache at `~/.depguard/cache.json` (Windows: `%USERPROFILE%\.depguard\cache.json`), keyed by package, `--for` intent, and `--deep` mode — making repeat checks instant (`--no-cache` forces a fresh lookup; manage with `depguard cache stats|clear`).
+- **Adaptive & opt-in static deep scan**: Statically scans tarball contents without ever executing package code (`--deep` to force, automatic on risky/WARN packages in `install`/`scan`, `--no-deep` to disable).
+- **Windows Guard mode**: Intercepts plain `npm install` / `npm ci` commands before npm runs, blocking `BLOCK` (and `WARN` without `--force`).
+- **MCP server for AI agents**: Zero-dependency stdio MCP server (`depguard mcp`) so AI coding tools verify packages before suggesting them.
+- **CI gate & compliance outputs**: Diff-aware GitHub Action (`action.yml`) with sticky PR comments, GitLab CI template (`ci/gitlab-depguard.yml`), CycloneDX 1.5 SBOMs, HTML reports, and local JSONL audit logs (`~/.depguard/audit.log.jsonl`).
+
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `depguard check <pkg>[@ver] [--for "<intent>"] [--deep] [--json]` | Full pre-install verdict with reasons and risk score |
-| `depguard install <pkg...>` | Checks first; installs only if cleared (BLOCK stops everything, WARN needs `--force`, `--dry-run` checks only) |
-| `depguard scan [--lockfile package-lock.json] [--base <git-ref>] [--deep\|--no-deep] [--sbom sbom.json] [--html report.html]` | Verdicts for every dependency (or only added/updated ones with `--base`) in parallel — reads `package-lock.json` + `optionalDependencies` and runs adaptive deep scan on risky packages |
+| `depguard check <pkg>[@ver] [--for "<intent>"] [--deep] [--no-cache] [--json]` | Full pre-install verdict with reasons and risk score |
+| `depguard install <pkg...> [--no-cache]` | Checks first; installs only if cleared (BLOCK stops everything, WARN needs `--force`, `--dry-run` checks only) |
+| `depguard scan [--lockfile package-lock.json] [--base <git-ref>] [--deep\|--no-deep] [--no-cache] [--sbom sbom.json] [--html report.html]` | Verdicts for every dependency (or only added/updated ones with `--base`) in parallel — reads `package-lock.json` + `optionalDependencies` and runs adaptive deep scan on risky packages |
 | `depguard suggest --for "<what you need>"` | **Right-package finder**: known-good packages + live registry search for a stated need |
 | `depguard init` | Writes a `depguard.config.json` policy (thresholds, allow/block lists, deny-install-scripts) |
 | `depguard audit` | Recent verdicts (every verdict is logged to `~/.depguard/audit.log.jsonl`) |
-| `depguard cache clear\|stats` | Verdict cache (24 h, `~/.depguard/cache.json`) — repeat checks are instant |
+| `depguard cache clear\|stats` | Verdict cache (24 h, `~/.depguard/cache.json` / `%USERPROFILE%\.depguard\cache.json`) — repeat checks are instant |
 | `depguard mcp` | MCP server for AI agents: `check_package` + `suggest_package` tools over stdio |
 
 Exit codes: `0` ALLOW · `1` BLOCK · `2` WARN — so it drops straight into CI as a gate.
+`check`, `install`, `scan`, and `mcp` share the 24-hour local verdict cache (keyed by package, `--for` intent, and `--deep` mode); pass `--no-cache` on CLI commands to force a fresh lookup.
 
 ## Guard mode — plain `npm install` / `npm ci` checked automatically (Windows)
 
@@ -132,9 +142,10 @@ gVisor dynamic sandbox.
 ## Tests
 
 ```bash
-npm test        # 26 unit tests: typosquat distance, intent match/mismatch,
+npm test        # 27 unit tests: typosquat distance, intent match/mismatch,
                 # scoring/verdict rules, allowlist-vs-malware, tar parser,
-                # version diff, lockfile parsing, HTML report, guard parsing, MCP tools
+                # version diff, lockfile parsing, HTML report, guard parsing,
+                # MCP tools + 24h cache reuse
 npm run benchmark   # measured latency + flag-rate over 30 well-known packages
 ```
 
@@ -150,11 +161,13 @@ depguard mcp   # stdio MCP server, zero dependencies
 ```
 
 Tools exposed: `check_package` (name + optional intent -> verdict, score,
-findings, alternatives, `safeToSuggestInstall`) and `suggest_package`
-(intent -> known-good packages). Example: an agent about to suggest
-`reqeusts` gets back BLOCK 100, `safeToSuggestInstall: false`, and the real
-alternatives `requests` / `request` — the fake name never reaches a terminal.
-Point any MCP client (Claude, Cursor, VS Code) at `node bin/depguard.js mcp`.
+findings, alternatives, `safeToSuggestInstall`, `cached`) and `suggest_package`
+(intent -> known-good packages). `check_package` shares the local 24-hour
+verdict cache (`~/.depguard/cache.json`) so repeated agent checks are instant,
+and logs verdicts to `~/.depguard/audit.log.jsonl`. Example: an agent about to
+suggest `reqeusts` gets back BLOCK 100, `safeToSuggestInstall: false`, and the
+real alternatives `requests` / `request` — the fake name never reaches a
+terminal. Point any MCP client (Claude, Cursor, VS Code) at `node bin/depguard.js mcp`.
 
 ## CI gate (GitHub Action & GitLab CI)
 

@@ -7,15 +7,15 @@ Deck targets are labelled as targets and never copied into results.
 
 ```
 npm test
-# 26 tests, 26 pass, 0 fail  (14 Dec 2026)
+# 27 tests, 27 pass, 0 fail  (14 Dec 2026)
 ```
 
 Coverage: typosquat distance/ranking, scope-confusion & affix typosquats, intent
 match + mismatch + suggestions, scoring/verdict rules, allow-list cannot override
 known malware, policy block list + deny-install-scripts, registry network error vs
 404 distinction, version-diff takeover signals, lockfile + `optionalDependencies`
-parsing, PR diffing, HTML report escaping, guard argument parsing, and tar
-parser (deep scan reads without executing).
+parsing, PR diffing, HTML report escaping, guard argument parsing, tar
+parser (deep scan reads without executing), and MCP server tools + 24h cache reuse.
 
 ## Benchmark (measured 12 Dec 2026)
 

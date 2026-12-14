@@ -15,6 +15,7 @@ const { checkPackage } = require("./checks");
 const { suggestForIntent } = require("./intent");
 const { searchPackages } = require("./registry");
 const { loadPolicy } = require("./policy");
+const cache = require("./cache");
 const audit = require("./audit");
 
 const SERVER_INFO = { name: "depguard", version: "0.2.0" };
@@ -86,17 +87,25 @@ async function callTool(name, args = {}, deps = {}) {
     if (!args.name || typeof args.name !== "string") {
       return textResult({ error: "check_package requires a string `name`." }, true);
     }
-    const result = await check(args.name, {
-      for: args.intent || undefined,
-      deep: !!args.deep,
-      policy: loadPolicy(),
-    });
+    const cacheImpl = deps.cache || (!deps.checkPackage ? cache : null);
+    const key = `${args.name}|for=${args.intent || ""}|deep=${!!args.deep}`;
+    let result = cacheImpl ? cacheImpl.get(key) : null;
+    const cached = !!result;
+    if (!result) {
+      result = await check(args.name, {
+        for: args.intent || undefined,
+        deep: !!args.deep,
+        policy: loadPolicy(),
+      });
+      if (cacheImpl) cacheImpl.set(key, result);
+    }
     try { audit.log([result], "mcp"); } catch { /* audit must never break a check */ }
     return textResult({
       name: result.name,
       version: result.version,
       verdict: result.verdict,
       score: result.score,
+      cached,
       safeToSuggestInstall: result.verdict === "ALLOW",
       reasons: result.findings
         .filter((f) => f.level !== "ok")

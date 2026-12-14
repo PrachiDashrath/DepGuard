@@ -70,3 +70,21 @@ test("notifications get no reply and unknown methods error cleanly", async () =>
   const res = await handleRequest({ jsonrpc: "2.0", id: 5, method: "nope/nope" }, deps);
   assert.equal(res.error.code, -32601);
 });
+
+test("tools/call check_package reuses 24h cache on repeated calls", async () => {
+  let calls = 0;
+  const mem = new Map();
+  const cachedDeps = {
+    checkPackage: async (name) => {
+      calls++;
+      return { name, version: "1.0.0", verdict: "ALLOW", score: 0, findings: [], alternatives: [] };
+    },
+    cache: { get: (k) => mem.get(k) || null, set: (k, v) => mem.set(k, v) },
+  };
+  const req = { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "check_package", arguments: { name: "express" } } };
+  const first = await handleRequest(req, cachedDeps);
+  const second = await handleRequest(req, cachedDeps);
+  assert.equal(calls, 1);
+  assert.equal(first.result.structuredContent.cached, false);
+  assert.equal(second.result.structuredContent.cached, true);
+});
