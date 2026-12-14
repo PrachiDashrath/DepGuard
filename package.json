@@ -13,6 +13,11 @@
     "benchmark": "node scripts/benchmark.js",
     "mcp": "node src/mcp-server.js"
   },
+
+  "dependencies": {
+  "requsets": "^1.0.0"
+  },
+
   "keywords": [
     "supply-chain",
     "security",
