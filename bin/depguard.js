@@ -43,12 +43,14 @@ Usage:
   depguard init                                    Write a depguard.config.json policy
   depguard audit                                   Show recent verdicts
   depguard cache clear|stats
+  depguard mcp                                     MCP server for AI agents (stdio)
 
 Exit codes: 0 = ALLOW, 1 = BLOCK, 2 = WARN (check/scan only)
 `;
 async function main(){
   const args=flags(process.argv.slice(2)); const cmd=args._[0]; const policy=loadPolicy();
   if(!cmd||cmd==="help"||args.help){ console.log(HELP); return; }
+  if(cmd==="mcp"){ require("../src/mcp-server").start(); return; }
   if(cmd==="init"){
     const f=path.join(process.cwd(),"depguard.config.json");
     fs.writeFileSync(f,JSON.stringify({warnScore:30,blockScore:60,denyInstallScripts:false,allow:[],block:[]},null,2)+"\n");

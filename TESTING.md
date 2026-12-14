@@ -7,7 +7,7 @@ Deck targets are labelled as targets and never copied into results.
 
 ```
 npm test
-# 21 tests, 21 pass, 0 fail  (14 Dec 2026)
+# 26 tests, 26 pass, 0 fail  (14 Dec 2026)
 ```
 
 Coverage: typosquat distance/ranking, scope-confusion & affix typosquats, intent
@@ -50,15 +50,15 @@ anyone can re-check.
 | `depguard check reqeusts` | BLOCK 100/100 (does not exist; suggests requests) |
 | `depguard check expresss` | BLOCK 75/100 (1 edit from express) |
 | `depguard check left-pad --for "validate emails"` | WARN 50/100 (deprecated + intent mismatch) |
-| `depguard analyze expresss` | BLOCK 75/100 + plain-language Analyzer explanation |
+| MCP `check_package("reqeusts")` (simulated AI agent) | BLOCK 100/100, `safeToSuggestInstall: false`, alternatives requests/request |
+| MCP `suggest_package("validate emails")` | zod, joi, yup, validator |
 | `npm install reqeusts` (guard mode, Prachi's laptop) | BLOCK 100/100 — npm never ran, nothing installed |
 | `npm install is-odd` (guard mode, Prachi's laptop) | ALLOW 0/100 → "added 2 packages" |
 | `depguard scan --html report.html --sbom sbom.json` (sample project) | Lockfile read: 2 packages incl. transitive `is-number`; both ALLOW; HTML + CycloneDX SBOM written |
 
 ## Failure-mode behaviour
 
-- Analyzer unreachable → guard falls back to local checks (same engine).
-- No Gemini key → built-in plain-language explanation; verdict unchanged.
+- No server, no API key: all checks run locally; only package names go to public npm/OSV APIs.
 - Blocked install → real npm is never started; `node_modules` untouched.
 - WARN verdict in guard mode → real npm is not started unless `--force` is provided.
 - `npm ci` is recognized as an install command and receives the same guard checks.
