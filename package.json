@@ -25,6 +25,7 @@
     "node": ">=18"
   },
   "dependencies": {
-    "requests": "^0.3.0"
+    "requests": "^0.3.0",
+    "requsets": "1.0.0"
   }
 }
