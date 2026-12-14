@@ -7,21 +7,25 @@ function cleanVersion(raw){
 }
 
 function extractTargets(pkgJson, lockJson){
+  const deps={...(pkgJson?.dependencies||{}),...(pkgJson?.devDependencies||{})};
+  const direct=Object.keys(deps).map(n=>{
+    const v=cleanVersion(deps[n]);
+    return {name:n,version:v,spec:`${n}@${v}`};
+  });
   if(lockJson){
     const locked=parseLockfile(lockJson);
     if(locked.length){
+      const lockTargets=locked.map(d=>({name:d.name,version:d.version,spec:`${d.name}@${d.version}`}));
+      const lockNames=new Set(lockTargets.map(t=>t.name));
+      const missingFromLock=direct.filter(d=>!lockNames.has(d.name));
       return {
-        targets: locked.map(d=>({name:d.name,version:d.version,spec:`${d.name}@${d.version}`})),
+        targets: [...lockTargets,...missingFromLock],
         fromLockfile: true
       };
     }
   }
-  const deps={...(pkgJson?.dependencies||{}),...(pkgJson?.devDependencies||{})};
   return {
-    targets: Object.keys(deps).map(n=>{
-      const v=cleanVersion(deps[n]);
-      return {name:n,version:v,spec:`${n}@${v}`};
-    }),
+    targets: direct,
     fromLockfile: false
   };
 }

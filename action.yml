@@ -75,8 +75,15 @@ runs:
         node -e '
           const fs = require("fs");
           const raw = fs.readFileSync("depguard-stdout.txt", "utf8");
-          const idx = raw.indexOf("\n[");
-          const jsonText = idx >= 0 ? raw.slice(idx + 1) : (raw.trim().startsWith("[") ? raw : "[]");
+          const start = raw.search(/(?:^|\n)\[/);
+          let jsonText = "[]";
+          if (start >= 0) {
+            const from = raw[start] === "[" ? start : start + 1;
+            if (raw.slice(from, from + 2) !== "[]") {
+              const end = raw.lastIndexOf("\n]");
+              if (end >= from) jsonText = raw.slice(from, end + 2);
+            }
+          }
           let results = [];
           try { results = JSON.parse(jsonText); } catch {}
           const blocked = results.filter(r => r.verdict === "BLOCK").length;
