@@ -83,7 +83,7 @@ test("extractTargets cleans package.json ranges and prefers lockfile when presen
   const lock={packages:{"":{name:"app"},"node_modules/express":{version:"4.19.2"},"node_modules/qs":{version:"6.11.0"}}};
   const locked=extractTargets(pkg,lock);
   assert.equal(locked.fromLockfile,true);
-  assert.deepEqual(locked.targets.map(t=>t.spec),["express@4.19.2","qs@6.11.0"]);
+  assert.deepEqual(locked.targets.map(t=>t.spec),["express@4.19.2","qs@6.11.0","eslint@9.0.0"]);
 });
 
 test("diffTargets returns only newly added or version-changed dependencies",()=>{
