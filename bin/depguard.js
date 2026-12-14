@@ -17,10 +17,18 @@ function flags(argv){
     if(["--for","--file","--sbom","--html","--lockfile","--base"].includes(a)) out[a.slice(2)]=argv[++i];
     else if(a.startsWith("--")) out[a.slice(2)]=true; else out._.push(a); } return out;
 }
-async function runCheck(name,args,policy){
-  const key=`${name}|for=${args.for||""}|deep=${!!args.deep}`;
+async function pool(items, size, fn){
+  const out=new Array(items.length); let i=0;
+  await Promise.all(Array.from({length:Math.min(size,items.length)},async ()=>{
+    while(i<items.length){ const j=i++; out[j]=await fn(items[j]); }
+  }));
+  return out;
+}
+async function runCheck(name,args,policy,defaultDeep=false){
+  const deep=args.deep===true?true:args["no-deep"]?false:args["adaptive-deep"]?"auto":defaultDeep;
+  const key=`${name}|for=${args.for||""}|deep=${deep}`;
   if(!args["no-cache"]){ const hit=cache.get(key); if(hit) return {...hit,cached:true}; }
-  const r=await checkPackage(name,{for:args.for,deep:args.deep,policy});
+  const r=await checkPackage(name,{for:args.for,deep,policy});
   cache.set(key,r); return r;
 }
 const HELP=`
@@ -66,7 +74,7 @@ async function main(){
   if(cmd==="install"){
     const pkgs=args._.slice(1); if(!pkgs.length){ console.error("Usage: depguard install <pkg...>"); process.exitCode=2; return; }
     const results=[];
-    for(const p of pkgs){ const r=await runCheck(p,args,policy); if(!args.json) printResult(r,{cached:!!r.cached}); results.push(r); }
+    for(const p of pkgs){ const r=await runCheck(p,args,policy,"auto"); if(!args.json) printResult(r,{cached:!!r.cached}); results.push(r); }
     audit.log(results,"install");
     const blocked=results.filter(r=>r.verdict==="BLOCK");
     const warned=results.filter(r=>r.verdict==="WARN");
@@ -99,8 +107,8 @@ async function main(){
       console.log(`\nDiff against ${args.base}: ${targets.length} added/updated package(s).`);
     }
     console.log(`\nScanning ${targets.length} dependencies...`);
-    const results=[];
-    for(const t of targets){ const r=await runCheck(t.spec,args,policy); results.push(r); console.log(`  ${r.verdict.padEnd(5)} ${r.score.toString().padStart(3)}/100  ${r.name}@${r.version||""}`); }
+    const results=await pool(targets,5,t=>runCheck(t.spec,args,policy,"auto"));
+    for(const r of results) console.log(`  ${r.verdict.padEnd(5)} ${r.score.toString().padStart(3)}/100  ${r.name}@${r.version||""}`);
     if(results.length) audit.log(results,"scan");
     if(args.html){ fs.writeFileSync(args.html,htmlReport(results,`DepGuard scan — ${pkg.name||file}`)); console.log(`\nHTML report written to ${args.html}`); }
     if(args.sbom){ fs.writeFileSync(args.sbom,JSON.stringify(cyclonedx(results,pkg.name||"app"),null,2)+"\n"); console.log(`\nCycloneDX SBOM written to ${args.sbom}`); }

@@ -54,9 +54,8 @@ dependencies are checked too, and can emit a CycloneDX SBOM and HTML report.
 
 ## 4. The checks (cheapest first)
 
-1. **Existence** — a name not on npm is the hallucination pattern → BLOCK.
-2. **Typosquat** — Levenshtein distance 1–2 from a popular package
-   (old, widely-downloaded packages are exempt: short names collide by chance).
+1. **Existence & reachability** — a name not on npm (404) is the hallucination pattern → BLOCK; transient registry/network failures retry and fall back to a `REGISTRY_UNAVAILABLE` WARN instead of a false BLOCK.
+2. **Typosquat** — Levenshtein distance 1–2 from a popular package, plus scope-confusion (`@fake/express`) and affix (`express-official`, `node-express`) variants (old, widely-downloaded packages are exempt: short names collide by chance).
 3. **Age / fresh version** — brand-new packages, and new versions of old
    packages (takeover signal).
 4. **Adoption** — weekly downloads.
@@ -72,9 +71,10 @@ dependencies are checked too, and can emit a CycloneDX SBOM and HTML report.
 9. **Intent match** — with `--for "validate emails"`, the package's description
    and keywords are matched against the stated need; a safe-but-wrong package
    is flagged with better-known alternatives. *This is the differentiator.*
-10. **Deep scan (opt-in)** — the tarball is downloaded and statically scanned
+10. **Deep scan (opt-in or adaptive)** — the tarball is downloaded and statically scanned
     for credential access, secret env vars, `eval`, shell spawning, raw-IP
-    calls. **Package code is never executed, in any mode.**
+    calls (`--deep` always runs it; `install`/`scan` also run it adaptively on
+    WARN or install-script packages unless `--no-deep` is passed). **Package code is never executed, in any mode.**
 
 ## 5. Scoring and verdicts
 

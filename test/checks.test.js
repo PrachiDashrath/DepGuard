@@ -1,6 +1,6 @@
 
 const {test}=require("node:test"); const assert=require("node:assert");
-const {levenshtein,closest}=require("../src/levenshtein");
+const {levenshtein,closest,detectSquatVariant}=require("../src/levenshtein");
 const {intentScore,suggestForIntent}=require("../src/intent");
 const {finish}=require("../src/checks");
 const {parseTar}=require("../src/deep");
@@ -83,7 +83,7 @@ test("extractTargets cleans package.json ranges and prefers lockfile when presen
   const lock={packages:{"":{name:"app"},"node_modules/express":{version:"4.19.2"},"node_modules/qs":{version:"6.11.0"}}};
   const locked=extractTargets(pkg,lock);
   assert.equal(locked.fromLockfile,true);
-  assert.deepEqual(locked.targets.map(t=>t.spec),["express@4.19.2","qs@6.11.0"]);
+  assert.deepEqual(locked.targets.map(t=>t.spec),["express@4.19.2","qs@6.11.0","eslint@9.0.0"]);
 });
 
 test("diffTargets returns only newly added or version-changed dependencies",()=>{
@@ -91,4 +91,29 @@ test("diffTargets returns only newly added or version-changed dependencies",()=>
   const head=[{name:"express",version:"4.19.2",spec:"express@4.19.2"},{name:"qs",version:"6.12.0",spec:"qs@6.12.0"},{name:"evil-pkg",version:"1.0.0",spec:"evil-pkg@1.0.0"}];
   assert.deepEqual(diffTargets(base,head).map(t=>t.spec),["qs@6.12.0","evil-pkg@1.0.0"]);
   assert.deepEqual(diffTargets(head,head),[]);
+});
+
+test("detectSquatVariant catches scope-confusion and affix typosquats",()=>{
+  assert.deepEqual(detectSquatVariant("@evil/express",["express","node-fetch"]),{name:"express",kind:"scope"});
+  assert.deepEqual(detectSquatVariant("express-official",["express","node-fetch"]),{name:"express",kind:"affix"});
+  assert.deepEqual(detectSquatVariant("node-express",["express","node-fetch"]),{name:"express",kind:"affix"});
+  assert.equal(detectSquatVariant("node-fetch",["express","node-fetch"]),null);
+});
+
+test("extractTargets includes optionalDependencies",()=>{
+  const pkg={dependencies:{express:"^4.19.2"},optionalDependencies:{fsevents:"^2.3.3"}};
+  const got=extractTargets(pkg,null).targets.map(t=>t.spec);
+  assert.deepEqual(got,["express@4.19.2","fsevents@2.3.3"]);
+});
+
+test("registry network error produces REGISTRY_UNAVAILABLE WARN instead of NOT_FOUND BLOCK",async()=>{
+  const {checkPackage}=require("../src/checks");
+  const origFetch=global.fetch;
+  global.fetch=async()=>({status:503,ok:false});
+  try{
+    const r=await checkPackage("express",{});
+    assert.equal(r.verdict,"WARN");
+    assert.ok(r.findings.some(f=>f.code==="REGISTRY_UNAVAILABLE"));
+    assert.ok(!r.findings.some(f=>f.code==="NOT_FOUND"));
+  }finally{ global.fetch=origFetch; }
 });

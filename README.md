@@ -43,7 +43,7 @@ Guard mode section below. To check and install through DepGuard directly, use
 |---|---|
 | `depguard check <pkg>[@ver] [--for "<intent>"] [--deep] [--json]` | Full pre-install verdict with reasons and risk score |
 | `depguard install <pkg...>` | Checks first; installs only if cleared (BLOCK stops everything, WARN needs `--force`, `--dry-run` checks only) |
-| `depguard scan [--lockfile package-lock.json] [--base <git-ref>] [--deep] [--sbom sbom.json] [--html report.html]` | Verdicts for every dependency (or only added/updated ones with `--base`) — reads `package-lock.json` when present + optional CycloneDX SBOM and HTML report |
+| `depguard scan [--lockfile package-lock.json] [--base <git-ref>] [--deep\|--no-deep] [--sbom sbom.json] [--html report.html]` | Verdicts for every dependency (or only added/updated ones with `--base`) in parallel — reads `package-lock.json` + `optionalDependencies` and runs adaptive deep scan on risky packages |
 | `depguard suggest --for "<what you need>"` | **Right-package finder**: known-good packages + live registry search for a stated need |
 | `depguard init` | Writes a `depguard.config.json` policy (thresholds, allow/block lists, deny-install-scripts) |
 | `depguard audit` | Recent verdicts (every verdict is logged to `~/.depguard/audit.log.jsonl`) |
@@ -81,7 +81,7 @@ audit log, and only then hands over to the real npm with your original arguments
 ## The check chain (cheapest first, can short-circuit)
 
 1. **Existence** — a name that isn't on npm is the hallucination/slopsquat pattern → BLOCK, with the closest real names suggested
-2. **Typosquat** — Levenshtein distance 1–2 from a popular package → BLOCK/WARN + "did you mean…?"
+2. **Typosquat** — Levenshtein distance 1–2 from a popular package, plus scope-confusion (`@evil/express`) and affix (`express-official`, `node-express`) variants → BLOCK/WARN + "did you mean…?"
 3. **Age** — first published <7 days ago is high risk; a *fresh version on an old package* flags possible maintainer takeover
 4. **Adoption** — weekly downloads from the npm downloads API
 5. **Trust signals** — maintainers (bus factor), linked repository, licence, deprecation, Sigstore provenance attestation
@@ -89,7 +89,7 @@ audit log, and only then hands over to the real npm with your original arguments
 7. **Known vulns & malware** — live OSV query (includes `MAL-` malware advisories), not just CVEs
 8. **Intent match** *(the differentiator)* — with `--for "validate emails"`, the package's description/keywords are matched against what you actually asked for; a safe-but-wrong package is flagged, and better-known alternatives are suggested
 9. **Version diff** — the version being installed is compared with the previously published one: publisher changed, an install script newly added, or the repository moved are account-takeover signals
-10. **Deep scan** *(`--deep`, opt-in)* — downloads the tarball and **statically** scans the real source (never runs it) for credential access, secret env vars, `eval`, shell spawning, raw-IP calls, base64-to-exec
+10. **Deep scan** *(`--deep` or automatic on risky/WARN packages in `install`/`scan`)* — downloads the tarball and **statically** scans the real source (never runs it) for credential access, secret env vars, `eval`, shell spawning, raw-IP calls, base64-to-exec (disable with `--no-deep`)
 
 Scores are explainable: every finding prints with its points, and the verdict is
 `score >= blockScore (60)` → BLOCK, `>= warnScore (30)` → WARN, else ALLOW —
@@ -141,9 +141,9 @@ npm run benchmark   # measured latency + flag-rate over 30 well-known packages
 ## CI gate (GitHub Action & GitLab CI)
 
 ### GitHub Actions
-DepGuard ships as a composite GitHub Action ([`action.yml`](action.yml)) plus an example workflow ([`.github/workflows/depguard-example.yml`](.github/workflows/depguard-example.yml)). On every PR it diffs `package.json` / `package-lock.json` against the PR base commit (`diff-only: "true"`), writes a verdict table to the GitHub Step Summary, uploads `depguard-report.html` and `depguard-sbom.json`, and fails the build on `BLOCK` (or `WARN` when `fail-on: "warn"`).
+DepGuard ships as a composite GitHub Action ([`action.yml`](action.yml)) plus an example workflow ([`.github/workflows/depguard-example.yml`](.github/workflows/depguard-example.yml)). On every PR it diffs `package.json` / `package-lock.json` against the PR base commit (`diff-only: "true"`), posts or updates a sticky PR summary comment, writes to the GitHub Step Summary, uploads `depguard-report.html` and `depguard-sbom.json`, and fails the build on `BLOCK` (or `WARN` when `fail-on: "warn"`).
 
-Inputs: `path` (`.`), `fail-on` (`block` | `warn`), `diff-only` (`true`), `base-ref` (`""`), `deep` (`false`), `upload-report` (`true`). Outputs: `verdict`, `blocked-count`, `warn-count`, `report-path`, `sbom-path`.
+Inputs: `path` (`.`), `fail-on` (`block` | `warn`), `diff-only` (`true`), `base-ref` (`""`), `deep` (`false`), `upload-report` (`true`), `comment-pr` (`true`). Outputs: `verdict`, `blocked-count`, `warn-count`, `report-path`, `sbom-path`.
 
 ### GitLab CI
 Include [`ci/gitlab-depguard.yml`](ci/gitlab-depguard.yml) in your `.gitlab-ci.yml`:

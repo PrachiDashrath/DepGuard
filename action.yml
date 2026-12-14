@@ -26,6 +26,10 @@ inputs:
     description: "Upload HTML report and CycloneDX SBOM as workflow artifacts"
     required: false
     default: "true"
+  comment-pr:
+    description: "Post or update a sticky summary comment on the pull request"
+    required: false
+    default: "true"
 outputs:
   verdict:
     description: Overall scan verdict (ALLOW, WARN, or BLOCK)
@@ -94,22 +98,25 @@ runs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT,
               `verdict=${verdict}\nblocked-count=${blocked}\nwarn-count=${warned}\nreport-path=depguard-report.html\nsbom-path=depguard-sbom.json\n`);
           }
-          if (process.env.GITHUB_STEP_SUMMARY) {
-            const lines = [
-              "## DepGuard Pre-Install Scan",
-              `**Verdict:** \`${verdict}\` — ${allowed} allow · ${warned} warn · ${blocked} block (${results.length} checked)`,
-              ""
-            ];
-            if (results.length) {
-              lines.push("| Package | Verdict | Score | Top Finding |", "|---|---|---:|---|");
-              for (const r of results) {
-                const top = (r.findings || []).find(f => f.level === "block" || f.level === "warn")?.message || "Clean";
-                lines.push(`| \`${r.name}${r.version ? "@" + r.version : ""}\` | **${r.verdict}** | ${r.score}/100 | ${top.replace(/\|/g, "\\|")} |`);
-              }
-            } else {
-              lines.push("_No added or updated dependencies to check._");
+          const lines = [
+            "<!-- depguard-pr-comment -->",
+            "## DepGuard Pre-Install Scan",
+            `**Verdict:** \`${verdict}\` — ${allowed} allow · ${warned} warn · ${blocked} block (${results.length} checked)`,
+            ""
+          ];
+          if (results.length) {
+            lines.push("| Package | Verdict | Score | Top Finding |", "|---|---|---:|---|");
+            for (const r of results) {
+              const top = (r.findings || []).find(f => f.level === "block" || f.level === "warn")?.message || "Clean";
+              lines.push(`| \`${r.name}${r.version ? "@" + r.version : ""}\` | **${r.verdict}** | ${r.score}/100 | ${top.replace(/\|/g, "\\|")} |`);
             }
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          } else {
+            lines.push("_No added or updated dependencies to check._");
+          }
+          const md = lines.join("\n") + "\n";
+          fs.writeFileSync("depguard-summary.md", md);
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
           }
         '
 
@@ -127,6 +134,24 @@ runs:
           exit 1
         fi
         exit 0
+    - name: Comment on PR
+      if: always() && inputs.comment-pr == 'true' && github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require("fs");
+          if (!fs.existsSync("depguard-summary.md")) return;
+          const body = fs.readFileSync("depguard-summary.md", "utf8");
+          const marker = "<!-- depguard-pr-comment -->";
+          const { owner, repo } = context.repo;
+          const issue_number = context.issue.number;
+          const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+          const existing = comments.find(c => c.body && c.body.includes(marker));
+          if (existing) {
+            await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+          } else {
+            await github.rest.issues.createComment({ owner, repo, issue_number, body });
+          }
     - name: Upload DepGuard report & SBOM
       if: always() && inputs.upload-report == 'true'
       uses: actions/upload-artifact@v4

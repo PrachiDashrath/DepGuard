@@ -7,16 +7,15 @@ Deck targets are labelled as targets and never copied into results.
 
 ```
 npm test
-# 16 tests, 16 pass, 0 fail  (12 Dec 2026)
+# 21 tests, 21 pass, 0 fail  (14 Dec 2026)
 ```
 
-Coverage: typosquat distance/ranking, intent match + mismatch + suggestions,
-scoring/verdict rules, allow-list cannot override known malware, policy block
-list + deny-install-scripts, version-diff takeover signals (new install script,
-publisher change, clean diff, previous-version selection by publish time),
-lockfile parsing (transitive + scoped, deduped), HTML report escaping, guard
-argument parsing (install detection, flag-value skipping), Analyzer plain
-explanation, tar parser (deep scan reads without executing).
+Coverage: typosquat distance/ranking, scope-confusion & affix typosquats, intent
+match + mismatch + suggestions, scoring/verdict rules, allow-list cannot override
+known malware, policy block list + deny-install-scripts, registry network error vs
+404 distinction, version-diff takeover signals, lockfile + `optionalDependencies`
+parsing, PR diffing, HTML report escaping, guard argument parsing, and tar
+parser (deep scan reads without executing).
 
 ## Benchmark (measured 12 Dec 2026)
 

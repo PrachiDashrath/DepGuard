@@ -7,7 +7,7 @@ function cleanVersion(raw){
 }
 
 function extractTargets(pkgJson, lockJson){
-  const deps={...(pkgJson?.dependencies||{}),...(pkgJson?.devDependencies||{})};
+  const deps={...(pkgJson?.dependencies||{}),...(pkgJson?.devDependencies||{}),...(pkgJson?.optionalDependencies||{})};
   const direct=Object.keys(deps).map(n=>{
     const v=cleanVersion(deps[n]);
     return {name:n,version:v,spec:`${n}@${v}`};

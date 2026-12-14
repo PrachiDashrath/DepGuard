@@ -1,10 +1,21 @@
 
 const REG="https://registry.npmjs.org";
-async function fetchJson(url, opts={}){
-  const r=await fetch(url,{headers:{"accept":"application/json","user-agent":"depguard/0.1.0"},...opts});
-  if(r.status===404) return null;
-  if(!r.ok) throw new Error(`Registry/OSV request failed: ${r.status} ${url}`);
-  return r.json();
+async function fetchJson(url, opts={}, retries=2){
+  let lastErr;
+  for(let attempt=0;attempt<=retries;attempt++){
+    try{
+      const r=await fetch(url,{headers:{"accept":"application/json","user-agent":"depguard/0.2.0"},...opts});
+      if(r.status===404) return null;
+      if(r.ok) return r.json();
+      lastErr=new Error(`Registry/OSV request failed: ${r.status} ${url}`);
+      if(r.status<500 && r.status!==429) throw lastErr;
+    }catch(e){
+      lastErr=e;
+      if(e.message && /request failed: 4\d\d/.test(e.message) && !/429/.test(e.message)) throw e;
+    }
+    if(attempt<retries) await new Promise(res=>setTimeout(res,200*(attempt+1)));
+  }
+  throw lastErr;
 }
 async function getPackage(name){
   return fetchJson(`${REG}/${encodeURIComponent(name).replace("%40","@")}`);

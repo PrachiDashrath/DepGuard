@@ -1,7 +1,7 @@
 
 const {getPackage,getDownloads,queryOSV}=require("./registry");
 const POPULAR=require("./popular");
-const {closest}=require("./levenshtein");
+const {closest,detectSquatVariant}=require("./levenshtein");
 const {intentScore,suggestForIntent}=require("./intent");
 const {deepScan}=require("./deep");
 const {diffVersions,previousVersion}=require("./version-diff");
@@ -12,10 +12,15 @@ async function checkPackage(rawName, opts={}){
   const at=rawName.lastIndexOf("@");
   const name = at>0 ? rawName.slice(0,at) : rawName;
   const findings=[]; const add=(level,code,points,message)=>findings.push({level,code,points,message});
-  let meta=null;
-  try{ meta=await getPackage(name); }catch(e){ /* treated as not found below */ }
+  let meta=null, regErr=null;
+  try{ meta=await getPackage(name); }catch(e){ regErr=e; }
 
-  // 1. Existence — hallucinated / slopsquatted names simply do not exist (yet)
+  // 1. Existence / Registry reachability
+  if(regErr){
+    add("warn","REGISTRY_UNAVAILABLE",30,`Could not reach npm registry (${regErr.message}) — package could not be verified.`);
+    const extra=opts.includeContext?{analysisContext:{metadata:{},registry:{downloadsLastWeek:null,version:null},vulnerabilities:[]}}:{};
+    return finish(name,null,findings,[],opts,extra);
+  }
   if(!meta){
     const near=closest(name,POPULAR,3).filter(x=>x.distance<=3);
     add("block","NOT_FOUND",100,`'${name}' does not exist on npm. This is the classic AI-hallucinated / slopsquatted name pattern.`);
@@ -37,10 +42,14 @@ async function checkPackage(rawName, opts={}){
   const established=ageDays!==null&&ageDays>365&&downloadsEarly!==null&&downloadsEarly>1000000;
   const near=closest(name,POPULAR,3);
   const typo=(POPULAR.includes(name)||established)?null:near.find(x=>x.distance>0&&x.distance<=2);
+  const squat=(POPULAR.includes(name)||established||typo)?null:detectSquatVariant(name,POPULAR);
   if(typo){
     const severe=typo.distance===1;
     add(severe?"block":"warn","TYPOSQUAT",severe?50:30,
       `Name is ${typo.distance} edit(s) away from popular package '${typo.name}' — possible typosquat. Did you mean '${typo.name}'?`);
+  }else if(squat){
+    add("warn","TYPOSQUAT",30,
+      `Name uses ${squat.kind==="scope"?"a lookalike scope around":"a common affix on"} popular package '${squat.name}' — verify it is the real package.`);
   }
   // 3. Age & freshness
   if(ageDays!==null){
@@ -88,13 +97,16 @@ async function checkPackage(rawName, opts={}){
   // 8. Intent match — is this the RIGHT package for what was asked for?
   let alternatives=suggestForIntent(opts.for||"");
   if(typo) alternatives=[typo.name,...alternatives];
+  else if(squat) alternatives=[squat.name,...alternatives];
   if(opts.for){
     const m=intentScore(opts.for,{name,description:vmeta.description||meta.description||"",keywords:vmeta.keywords||meta.keywords||[]});
     if(m && m.ratio===0) add("warn","INTENT_MISMATCH",30,`Package description/keywords do not match what you asked for ("${opts.for}"). It may be the wrong package, even if it is safe.`);
     else if(m) add("ok","INTENT_MATCH",0,`Matches your intent "${opts.for}" via: ${m.hits.join(", ")||"name"}`);
   }
-  // 9. Deep static scan of the actual tarball (opt-in, never executes code)
-  if(opts.deep) findings.push(...await deepScan(vmeta));
+  // 9. Deep static scan of the actual tarball (opt-in or adaptive on risky/warned packages; never executes code)
+  const shouldAdaptiveDeep=opts.deep==="auto" && findings.some(f=>
+    f.code==="INSTALL_SCRIPT"||f.code==="DANGEROUS_SCRIPT"||f.code==="NEW_INSTALL_SCRIPT"||f.level==="warn");
+  if(opts.deep===true || shouldAdaptiveDeep) findings.push(...await deepScan(vmeta));
 
   const extra={description:vmeta.description||meta.description||"",downloads,version};
   if(opts.includeContext){

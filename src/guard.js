@@ -39,7 +39,7 @@ async function main(){
   if(!pkgs.length){ // bare `npm install` / `npm ci`: guard the whole package.json instead
     if(!fs.existsSync("package.json")) return runReal();
     const pkg=JSON.parse(fs.readFileSync("package.json","utf8"));
-    const deps=Object.keys({...(pkg.dependencies||{}),...(pkg.devDependencies||{})});
+    const deps=Object.keys({...(pkg.dependencies||{}),...(pkg.devDependencies||{}),...(pkg.optionalDependencies||{})});
     if(!deps.length) return runReal();
     console.log(`DepGuard guard: checking ${deps.length} dependencies from package.json before npm runs...`);
     const results=[];
