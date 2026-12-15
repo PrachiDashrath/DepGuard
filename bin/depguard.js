@@ -24,11 +24,12 @@ async function pool(items, size, fn){
   }));
   return out;
 }
-async function runCheck(name,args,policy,defaultDeep=false){
+async function runCheck(name,args,policy,defaultDeep=false,defaultTransitive=true){
   const deep=args.deep===true?true:args["no-deep"]?false:args["adaptive-deep"]?"auto":defaultDeep;
-  const key=`${name}|for=${args.for||""}|deep=${deep}`;
+  const transitive=args["no-transitive"]?false:defaultTransitive;
+  const key=`${name}|for=${args.for||""}|deep=${deep}|trans=${transitive}`;
   if(!args["no-cache"]){ const hit=cache.get(key); if(hit) return {...hit,cached:true}; }
-  const r=await checkPackage(name,{for:args.for,deep,policy});
+  const r=await checkPackage(name,{for:args.for,deep,transitive,policy});
   cache.set(key,r); return r;
 }
 const HELP=`
@@ -36,8 +37,8 @@ DepGuard — trust every dependency before it runs.
 Pre-install intelligence: is it safe, is it real, and is it the RIGHT package?
 
 Usage:
-  depguard check <pkg>[@<version>] [--for "<what you need it for>"] [--deep] [--json] [--no-cache]
-  depguard install <pkg...> [--for "<intent>"] [--force] [--dry-run]
+  depguard check <pkg>[@<version>] [--for "<what you need it for>"] [--deep] [--no-transitive] [--json] [--no-cache]
+  depguard install <pkg...> [--for "<intent>"] [--no-transitive] [--force] [--dry-run]
   depguard scan [--file package.json] [--lockfile package-lock.json] [--base <git-ref>] [--deep] [--sbom sbom.json] [--html report.html] [--json]
   depguard suggest --for "<what you need>"        Find the right package first
   depguard init                                    Write a depguard.config.json policy
@@ -109,7 +110,7 @@ async function main(){
       console.log(`\nDiff against ${args.base}: ${targets.length} added/updated package(s).`);
     }
     console.log(`\nScanning ${targets.length} dependencies...`);
-    const results=await pool(targets,5,t=>runCheck(t.spec,args,policy,"auto"));
+    const results=await pool(targets,5,t=>runCheck(t.spec,args,policy,"auto",!fromLockfile));
     for(const r of results) console.log(`  ${r.verdict.padEnd(5)} ${r.score.toString().padStart(3)}/100  ${r.name}@${r.version||""}`);
     if(results.length) audit.log(results,"scan");
     if(args.html){ fs.writeFileSync(args.html,htmlReport(results,`DepGuard scan — ${pkg.name||file}`)); console.log(`\nHTML report written to ${args.html}`); }

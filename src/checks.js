@@ -5,8 +5,7 @@ const {closest,detectSquatVariant}=require("./levenshtein");
 const {intentScore,suggestForIntent}=require("./intent");
 const {deepScan}=require("./deep");
 const {diffVersions,previousVersion}=require("./version-diff");
-
-const DANGER_SCRIPT=/curl|wget|\.ssh|\.aws|id_rsa|process\.env|eval\(|base64|nc\s|\/dev\/tcp|powershell|certutil/i;
+const {checkTransitive,DANGER_SCRIPT}=require("./transitive");
 
 async function checkPackage(rawName, opts={}){
   const at=rawName.lastIndexOf("@");
@@ -94,6 +93,8 @@ async function checkPackage(rawName, opts={}){
       `${isMal?"Known malware advisory":"Known vulnerability"}: ${v.id} — ${(v.summary||"").slice(0,120)}`);
   }
   if(!vulns.length) add("ok","NO_KNOWN_VULN",0,"No known vulnerabilities for this version (OSV)");
+  // 7b. Transitive dependencies — install scripts, missing deps, and OSV malware/vulns
+  if(opts.transitive!==false) findings.push(...await checkTransitive(name,version,vmeta,opts));
   // 8. Intent match — is this the RIGHT package for what was asked for?
   let alternatives=suggestForIntent(opts.for||"");
   if(typo) alternatives=[typo.name,...alternatives];
@@ -130,8 +131,8 @@ function finish(name,version,findings,alternatives,opts,extra={}){
   let verdict= score>=policy.blockScore?"BLOCK": score>=policy.warnScore?"WARN":"ALLOW";
   if(findings.some(f=>f.level==="block")) verdict = score>=40 ? "BLOCK" : verdict==="ALLOW"?"WARN":verdict;
   if(policy.block?.includes(name)) verdict="BLOCK";
-  if(policy.allow?.includes(name) && !findings.some(f=>f.code==="KNOWN_MALWARE"||f.code==="NOT_FOUND")) verdict="ALLOW";
-  if(policy.denyInstallScripts && findings.some(f=>f.code==="INSTALL_SCRIPT"||f.code==="DANGEROUS_SCRIPT")) verdict="BLOCK";
+  if(policy.allow?.includes(name) && !findings.some(f=>f.code==="KNOWN_MALWARE"||f.code==="TRANSITIVE_KNOWN_MALWARE"||f.code==="NOT_FOUND")) verdict="ALLOW";
+  if(policy.denyInstallScripts && findings.some(f=>f.code==="INSTALL_SCRIPT"||f.code==="DANGEROUS_SCRIPT"||f.code==="TRANSITIVE_INSTALL_SCRIPT"||f.code==="TRANSITIVE_DANGEROUS_SCRIPT")) verdict="BLOCK";
   return {name,version,score,verdict,findings,alternatives:alternatives||[],checkedAt:new Date().toISOString(),...extra};
 }
 module.exports={checkPackage,finish};

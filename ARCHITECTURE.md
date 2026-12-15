@@ -48,7 +48,7 @@ deterministic, zero-dependency tool: no server, no API key, nothing to deploy.
 ## 3. Request flow
 
 `npm install <pkg>` → guard intercepts → metadata +
-downloads + OSV fetched → 10 checks run cheapest-first → score + verdict +
+downloads + OSV fetched → 11 checks run cheapest-first → score + verdict +
 verdict returned → guard blocks on BLOCK, or on WARN unless `--force` was
 provided, otherwise hands over to real npm. `npm ci` is guarded as well.
 Bare `npm install` / `npm ci` guards every dependency in `package.json`;
@@ -71,10 +71,14 @@ dependencies are checked too, and can emit a CycloneDX SBOM and HTML report.
    new install script added, repository changed (account-takeover detector).
 8. **Known vulnerabilities & malware** — live OSV query; `MAL-` advisories are
    automatic BLOCK, not just CVEs.
-9. **Intent match** — with `--for "validate emails"`, the package's description
+9. **Transitive dependencies** — resolves `dependencies` and `optionalDependencies`
+   (BFS up to depth 3 / 40 packages) and checks them for `preinstall`/`install`/`postinstall`
+   scripts, missing packages, and batch OSV `MAL-` malware/CVEs (`--no-transitive` to skip;
+   automatically skipped when `scan` already expands a lockfile).
+10. **Intent match** — with `--for "validate emails"`, the package's description
    and keywords are matched against the stated need; a safe-but-wrong package
    is flagged with better-known alternatives. *This is the differentiator.*
-10. **Deep scan (opt-in or adaptive)** — the tarball is downloaded and statically scanned
+11. **Deep scan (opt-in or adaptive)** — the tarball is downloaded and statically scanned
     for credential access, secret env vars, `eval`, shell spawning, raw-IP
     calls (`--deep` always runs it; `install`/`scan` also run it adaptively on
     WARN or install-script packages unless `--no-deep` is passed). **Package code is never executed, in any mode.**

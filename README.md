@@ -40,6 +40,7 @@ Guard mode section below. To check and install through DepGuard directly, use
 ## Features
 
 - **Pre-install safety & right-package checks**: Catches non-existent/slopsquatted names, typosquats (Levenshtein + scope-confusion & affix variants), OSV CVEs & `MAL-` malware advisories, dangerous install scripts, maintainer-takeover version diffs, and intent mismatches (`--for`).
+- **Transitive install-script & malware check**: Resolves direct and transitive dependencies (`dependencies` + `optionalDependencies`, up to depth 3 / 40 packages) during `check`, `install`, `guard`, and `mcp` — catching `preinstall`/`install`/`postinstall` scripts, missing sub-dependencies, and batch OSV `MAL-` malware or CVEs before `npm` runs (`--no-transitive` to skip; automatically skipped during lockfile `scan` since lockfiles already expand transitive deps).
 - **24-hour local verdict caching**: `check`, `install`, `scan`, and `mcp` share a local 24-hour verdict cache at `~/.depguard/cache.json` (Windows: `%USERPROFILE%\.depguard\cache.json`), keyed by package, `--for` intent, and `--deep` mode — making repeat checks instant (`--no-cache` forces a fresh lookup; manage with `depguard cache stats|clear`).
 - **Adaptive & opt-in static deep scan**: Statically scans tarball contents without ever executing package code (`--deep` to force, automatic on risky/WARN packages in `install`/`scan`, `--no-deep` to disable).
 - **Windows Guard mode**: Intercepts plain `npm install` / `npm ci` commands before npm runs, blocking `BLOCK` (and `WARN` without `--force`).
@@ -50,8 +51,8 @@ Guard mode section below. To check and install through DepGuard directly, use
 
 | Command | What it does |
 |---|---|
-| `depguard check <pkg>[@ver] [--for "<intent>"] [--deep] [--no-cache] [--json]` | Full pre-install verdict with reasons and risk score |
-| `depguard install <pkg...> [--no-cache]` | Checks first; installs only if cleared (BLOCK stops everything, WARN needs `--force`, `--dry-run` checks only) |
+| `depguard check <pkg>[@ver] [--for "<intent>"] [--deep] [--no-transitive] [--no-cache] [--json]` | Full pre-install verdict with reasons and risk score |
+| `depguard install <pkg...> [--no-transitive] [--no-cache]` | Checks first; installs only if cleared (BLOCK stops everything, WARN needs `--force`, `--dry-run` checks only) |
 | `depguard scan [--lockfile package-lock.json] [--base <git-ref>] [--deep\|--no-deep] [--no-cache] [--sbom sbom.json] [--html report.html]` | Verdicts for every dependency (or only added/updated ones with `--base`) in parallel — reads `package-lock.json` + `optionalDependencies` and runs adaptive deep scan on risky packages |
 | `depguard suggest --for "<what you need>"` | **Right-package finder**: known-good packages + live registry search for a stated need |
 | `depguard init` | Writes a `depguard.config.json` policy (thresholds, allow/block lists, deny-install-scripts) |
@@ -98,9 +99,10 @@ audit log, and only then hands over to the real npm with your original arguments
 5. **Trust signals** — maintainers (bus factor), linked repository, licence, deprecation, Sigstore provenance attestation
 6. **Install scripts** — `preinstall/install/postinstall/prepare` are the install-time attack surface; scripts touching credentials, `curl|wget`, `eval`, shells → BLOCK
 7. **Known vulns & malware** — live OSV query (includes `MAL-` malware advisories), not just CVEs
-8. **Intent match** *(the differentiator)* — with `--for "validate emails"`, the package's description/keywords are matched against what you actually asked for; a safe-but-wrong package is flagged, and better-known alternatives are suggested
-9. **Version diff** — the version being installed is compared with the previously published one: publisher changed, an install script newly added, or the repository moved are account-takeover signals
-10. **Deep scan** *(`--deep` or automatic on risky/WARN packages in `install`/`scan`)* — downloads the tarball and **statically** scans the real source (never runs it) for credential access, secret env vars, `eval`, shell spawning, raw-IP calls, base64-to-exec (disable with `--no-deep`)
+8. **Transitive dependencies** — resolves `dependencies` + `optionalDependencies` from the registry (BFS up to depth 3 / 40 packages) and checks for `preinstall`/`install`/`postinstall` scripts, missing sub-dependencies, and batch OSV malware/CVEs before install (`--no-transitive` to skip)
+9. **Intent match** *(the differentiator)* — with `--for "validate emails"`, the package's description/keywords are matched against what you actually asked for; a safe-but-wrong package is flagged, and better-known alternatives are suggested
+10. **Version diff** — the version being installed is compared with the previously published one: publisher changed, an install script newly added, or the repository moved are account-takeover signals
+11. **Deep scan** *(`--deep` or automatic on risky/WARN packages in `install`/`scan`)* — downloads the tarball and **statically** scans the real source (never runs it) for credential access, secret env vars, `eval`, shell spawning, raw-IP calls, base64-to-exec (disable with `--no-deep`)
 
 Scores are explainable: every finding prints with its points, and the verdict is
 `score >= blockScore (60)` → BLOCK, `>= warnScore (30)` → WARN, else ALLOW —
@@ -205,7 +207,8 @@ fully deterministic — no LLM is in the decision path and no API key is needed.
 ```
 bin/depguard.js       CLI: check / install / scan / suggest / init / audit / cache
 src/checks.js         the local check chain + deterministic scoring/verdict
-src/registry.js       npm registry, downloads API, OSV
+src/transitive.js     transitive semver resolver, BFS walker, batch OSV check
+src/registry.js       npm registry, downloads API, OSV & OSV batch
 src/deep.js           tarball static scanner (no execution, ever)
 test/checks.test.js   Node tests
 ```

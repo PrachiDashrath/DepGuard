@@ -36,4 +36,16 @@ async function queryOSV(name, version){
     const d=await r.json(); return d.vulns||[];
   }catch{ return []; }
 }
-module.exports={getPackage,getDownloads,searchPackages,queryOSV};
+async function queryOSVBatch(packages){
+  if(!packages.length) return [];
+  try{
+    const queries=packages.map(p=>({package:{name:p.name,ecosystem:"npm"},version:p.version}));
+    const r=await fetch("https://api.osv.dev/v1/querybatch",{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({queries})});
+    if(!r.ok) return packages.map(()=>[]);
+    const d=await r.json();
+    const results=Array.isArray(d.results)?d.results:[];
+    return packages.map((_,i)=>results[i]?.vulns||[]);
+  }catch{ return packages.map(()=>[]); }
+}
+module.exports={getPackage,getDownloads,searchPackages,queryOSV,queryOSVBatch};
